@@ -8,6 +8,8 @@ export const STAGE_H = 460;
 
 export class StageRenderer {
   private atlas: SpriteAtlas;
+  private floorCacheImg: HTMLImageElement | null = null;
+  private floorPattern: CanvasPattern | null = null;
 
   constructor(atlas: SpriteAtlas) {
     this.atlas = atlas;
@@ -207,25 +209,38 @@ export class StageRenderer {
   private drawSeamlessFloor(ctx: CanvasRenderingContext2D, floor: HTMLImageElement | null, camX: number): void {
     const deckTop = 264;
     ctx.fillStyle = '#332f2c';
-    ctx.fillRect(0, deckTop, STAGE_W, STAGE_H - deckTop);
+    ctx.fillRect(-20, deckTop, STAGE_W + 40, STAGE_H - deckTop + 24);
     if (!floor) return;
 
-    // Seamless vertical stacking using cropped 200x42 opaque metal grating!
-    const tileW = 196;
-    const tileH = 40;
-    const off = -(camX % tileW);
-    for (let y = deckTop; y < STAGE_H; y += tileH) {
-      for (let x = off - tileW; x < STAGE_W + tileW; x += tileW) {
-        ctx.drawImage(floor, x, y, tileW + 1, tileH + 1);
+    // Build GPU-cached CanvasPattern once -> 1 fillRect instead of 35 drawImage calls/frame!
+    if (this.floorCacheImg !== floor || !this.floorPattern) {
+      const tile = document.createElement('canvas');
+      tile.width = 196;
+      tile.height = 40;
+      const tctx = tile.getContext('2d');
+      if (tctx) {
+        tctx.drawImage(floor, 0, 0, 196, 40);
+        this.floorPattern = ctx.createPattern(tile, 'repeat');
+        this.floorCacheImg = floor;
       }
     }
+
+    if (this.floorPattern) {
+      const offX = -(camX % 196);
+      ctx.save();
+      ctx.translate(offX, deckTop);
+      ctx.fillStyle = this.floorPattern;
+      ctx.fillRect(-220, 0, STAGE_W + 440, STAGE_H - deckTop + 24);
+      ctx.restore();
+    }
+
     // Subtle metallic depth shading
     const shade = ctx.createLinearGradient(0, deckTop, 0, STAGE_H);
     shade.addColorStop(0, 'rgba(0,0,0,0.22)');
     shade.addColorStop(0.15, 'rgba(0,0,0,0)');
     shade.addColorStop(1, 'rgba(0,0,0,0.32)');
     ctx.fillStyle = shade;
-    ctx.fillRect(0, deckTop, STAGE_W, STAGE_H - deckTop);
+    ctx.fillRect(-20, deckTop, STAGE_W + 40, STAGE_H - deckTop + 24);
   }
 
   renderCrate(ctx: CanvasRenderingContext2D, crate: BreakableCrate, camX: number): void {
@@ -241,8 +256,12 @@ export class StageRenderer {
     ctx.fill();
 
     if (prop) {
-      if (crate.flashTimer > 0) ctx.filter = 'brightness(2.2)';
       ctx.drawImage(prop, sx - 28, sy - 58, 56, 60);
+      if (crate.flashTimer > 0) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.5;
+        ctx.drawImage(prop, sx - 28, sy - 58, 56, 60);
+      }
     } else {
       ctx.fillStyle = crate.flashTimer > 0 ? '#ffffff' : '#8a5828';
       ctx.fillRect(sx - 18, sy - 34, 36, 34);

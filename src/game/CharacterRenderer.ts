@@ -97,11 +97,7 @@ export class CharacterRenderer {
 
     if (resolved) {
       const { img, frame } = resolved;
-      if (f.flashTimer > 0) {
-        ctx.filter = 'brightness(2.4) contrast(1.2)';
-      } else if (f.transformed && f.heroId === 'dihuang') {
-        ctx.filter = 'brightness(1.18) saturate(1.28) drop-shadow(0 0 6px #ffd433)';
-      }
+      // Avoid expensive per-frame Canvas ctx.filter drop-shadow/brightness stalls!
       ctx.drawImage(
         img,
         frame.x,
@@ -113,7 +109,23 @@ export class CharacterRenderer {
         frame.w,
         frame.h
       );
-      ctx.filter = 'none';
+      if (f.flashTimer > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.55;
+        ctx.drawImage(
+          img,
+          frame.x,
+          frame.y,
+          frame.w,
+          frame.h,
+          frame.ox,
+          frame.oy - 10,
+          frame.w,
+          frame.h
+        );
+        ctx.restore();
+      }
     } else {
       ctx.fillStyle = profile.palette.primary;
       ctx.fillRect(-16, -88, 32, 88);
@@ -172,14 +184,11 @@ export class CharacterRenderer {
 
     if (resolved) {
       const { img, frame } = resolved;
-      if (e.flashTimer > 0) {
-        ctx.filter = 'brightness(2.6)';
-      } else if (frozen) {
-        ctx.filter = 'sepia(0.6) hue-rotate(170deg) saturate(1.8) brightness(1.15)';
-      } else if (e.templateId === 'boss_heimoshou') {
-        ctx.filter = 'hue-rotate(245deg) contrast(1.25) drop-shadow(0 0 8px #b933ff)';
-      } else if (e.isBoss && e.phase === 2) {
-        ctx.filter = 'saturate(1.5) drop-shadow(0 0 6px #ff2e55)';
+      if (e.isBoss && e.phase === 2) {
+        ctx.fillStyle = 'rgba(255, 46, 85, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, -48, 44, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.drawImage(
         img,
@@ -192,7 +201,23 @@ export class CharacterRenderer {
         frame.w,
         frame.h
       );
-      ctx.filter = 'none';
+      if (e.flashTimer > 0 || frozen) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = e.flashTimer > 0 ? 0.55 : 0.25;
+        ctx.drawImage(
+          img,
+          frame.x,
+          frame.y,
+          frame.w,
+          frame.h,
+          frame.ox,
+          frame.oy - 10,
+          frame.w,
+          frame.h
+        );
+        ctx.restore();
+      }
     } else {
       ctx.fillStyle = '#2d8a72';
       ctx.fillRect(-16, -78, 32, 78);

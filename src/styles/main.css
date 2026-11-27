@@ -64,6 +64,36 @@ html, body {
   flex-direction: column;
 }
 
+/* ===== ERP BATTLE PRELOADER ===== */
+.erp-loading-screen {
+  background: radial-gradient(circle at 50% 48%, #10324f 0%, #061422 72%, #020810 100%);
+  align-items: center;
+  justify-content: center;
+}
+.erp-load-box {
+  width: 310px;
+  padding: 20px 24px;
+  background: rgba(8, 28, 46, 0.9);
+  border: 2px solid #3ca5dc;
+  text-align: center;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.75);
+}
+.erp-load-logo { height: 42px; margin-bottom: 10px; object-fit: contain; }
+.erp-load-title { font-size: 13px; color: #bfefff; letter-spacing: 1px; margin-bottom: 10px; }
+.erp-load-track {
+  height: 10px;
+  background: #081826;
+  border: 1px solid #48b8f0;
+  overflow: hidden;
+  transform: skewX(-20deg);
+}
+.erp-load-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1ad1ff, #ffe04d);
+  transition: width 0.08s linear;
+}
+.erp-load-pct { margin-top: 8px; font-size: 12px; font-weight: 800; color: #ffe566; }
+
 /* ===== S01 INTRO ===== */
 .intro-screen {
   background: radial-gradient(circle at 50% 48%, #152b54 0%, #050a16 68%, #000 100%);

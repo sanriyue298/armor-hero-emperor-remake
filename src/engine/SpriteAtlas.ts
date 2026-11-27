@@ -1,4 +1,4 @@
-import type { EnemyArchetype, PlayableHeroId } from '../types/game';
+import type { EnemyArchetype, PlayableHeroId, StageTheme } from '../types/game';
 
 export interface SpriteFrameMeta {
   x: number;
@@ -34,23 +34,33 @@ export interface ResolvedFrame {
 
 const CURATED_SCENES: Record<string, string> = {
   stage1_forest: './orig/scenes/stage1_forest.jpg',
-  stage1_truss: './orig/scenes/stage1_truss.png',
-  stage1_floor: './orig/scenes/stage1_floor_seamless.png',
-  stage1_railing: './orig/scenes/stage1_railing.png',
-  stage1_crate: './orig/scenes/tile_30_183x190.png',
+  stage1_truss: './orig/scenes/stage1_truss.webp',
+  stage1_floor: './orig/scenes/stage1_floor_seamless.webp',
+  stage1_railing: './orig/scenes/stage1_railing.webp',
+  stage1_crate: './orig/scenes/tile_30_183x190.webp',
   stage2_cliff: './orig/scenes/stage2_cliff.jpg',
   stage3_storm: './orig/scenes/stage3_storm.jpg',
-  stage3_factory: './orig/scenes/stage3_factory.png',
-  stage4_ship: './orig/scenes/stage4_ship.png',
-  stage4_port: './orig/scenes/stage4_port.png',
+  stage3_factory: './orig/scenes/stage3_factory.webp',
+  stage4_ship: './orig/scenes/stage4_ship.webp',
+  stage4_port: './orig/scenes/stage4_port.webp',
   town_main: './orig/stages/town1_bgMain.jpg',
   town_mid: './orig/stages/town1_bgMiddle.jpg',
   cat_boss_bg: './orig/stages/bgMainCatBoss.jpg',
   boss1_bg: './orig/stages/bgMain1Boss.jpg',
-  supper_yl: './orig/ui/supper_yl.png',
-  supper_fy: './orig/ui/supper_fy.png',
-  supper_dh: './orig/ui/supper_dh.png',
 };
+
+const THEME_SCENE_KEYS: Record<StageTheme, string[]> = {
+  forest_bridge: ['stage1_forest', 'stage1_truss', 'stage1_floor', 'stage1_railing', 'stage1_crate'],
+  sunshine_street: ['town_mid', 'town_main', 'stage1_floor', 'stage1_crate'],
+  chemical_plant: ['stage3_storm', 'stage3_factory', 'stage1_floor', 'stage1_crate'],
+  sea_viaduct: ['stage3_storm', 'stage4_ship', 'stage1_floor', 'stage1_railing', 'stage1_crate'],
+  shadow_lab: ['stage3_storm', 'stage3_factory', 'stage1_floor', 'stage1_crate'],
+  night_plaza: ['stage2_cliff', 'cat_boss_bg', 'stage1_floor', 'stage1_crate'],
+  dark_temple: ['stage2_cliff', 'boss1_bg', 'stage1_floor', 'stage1_crate'],
+  final_altar: ['stage3_storm', 'boss1_bg', 'stage1_floor', 'stage1_crate'],
+};
+
+const CORE_EFFECT_KEYS = ['fire1', 'fire1_blue', 'boom1', 'super1', 'super_ci', 'yl_wave', 'fy_quan1'];
 
 export const ENEMY_SPRITE_FAMILY: Record<EnemyArchetype, string> = {
   grunt_mace: 'goblin',
@@ -72,32 +82,23 @@ export const ENEMY_SPRITE_FAMILY: Record<EnemyArchetype, string> = {
 export class SpriteAtlas {
   public manifest: OrigManifest | null = null;
   public ready = false;
+  private manifestPromise: Promise<void> | null = null;
   private images = new Map<string, HTMLImageElement>();
+  private decoded = new Set<string>();
   private sceneImages = new Map<string, HTMLImageElement>();
 
   async load(): Promise<void> {
+    if (this.manifestPromise) return this.manifestPromise;
+    this.manifestPromise = this.loadManifestOnly();
+    return this.manifestPromise;
+  }
+
+  private async loadManifestOnly(): Promise<void> {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
     try {
       const res = await fetch('./orig/manifest.json');
       if (!res.ok) return;
       this.manifest = (await res.json()) as OrigManifest;
-
-      for (const [k, url] of Object.entries(CURATED_SCENES)) {
-        this.sceneImages.set(k, this.loadImg(url));
-      }
-      for (const heroMap of Object.values(this.manifest.heroes)) {
-        for (const strip of Object.values(heroMap)) {
-          this.loadImg(strip.url);
-        }
-      }
-      for (const enemyMap of Object.values(this.manifest.enemies)) {
-        for (const strip of Object.values(enemyMap)) {
-          this.loadImg(strip.url);
-        }
-      }
-      for (const strip of Object.values(this.manifest.effects)) {
-        this.loadImg(strip.url);
-      }
       this.ready = true;
     } catch {
       // Headless or offline fallback
@@ -108,21 +109,144 @@ export class SpriteAtlas {
     const existing = this.images.get(url);
     if (existing) return existing;
     const img = new Image();
+    img.decoding = 'async';
     img.src = url;
     this.images.set(url, img);
     return img;
   }
 
+  private ensureDecoded(url: string): Promise<void> {
+    if (this.decoded.has(url)) return Promise.resolve();
+    const img = this.loadImg(url);
+    return new Promise<void>((resolve) => {
+      const finish = () => {
+        if (typeof img.decode === 'function') {
+          img
+            .decode()
+            .catch(() => {})
+            .finally(() => {
+              this.decoded.add(url);
+              resolve();
+            });
+        } else {
+          this.decoded.add(url);
+          resolve();
+        }
+      };
+      if (img.complete && img.naturalWidth > 0) {
+        finish();
+      } else {
+        img.addEventListener('load', finish, { once: true });
+        img.addEventListener('error', () => resolve(), { once: true });
+      }
+    });
+  }
+
+  /**
+   * Priority on-demand preloader: downloads & GPU-decodes ONLY the active hero(es),
+   * current stage enemies, current arena layers, and core effects before battle starts!
+   * Prevents 200-file network stampedes on public CDN and eliminates fallback boxes & frame hitches.
+   */
+  async preloadBattle(
+    heroes: PlayableHeroId[],
+    enemyArchetypes: EnemyArchetype[],
+    theme: StageTheme,
+    onProgress?: (pct: number) => void
+  ): Promise<void> {
+    if (typeof window === 'undefined') return;
+    await this.load();
+    if (!this.manifest) return;
+
+    const urls = new Set<string>();
+
+    // 1. Current stage backgrounds & floor
+    for (const key of THEME_SCENE_KEYS[theme] ?? THEME_SCENE_KEYS.forest_bridge) {
+      const u = CURATED_SCENES[key];
+      if (u) {
+        this.sceneImages.set(key, this.loadImg(u));
+        urls.add(u);
+      }
+    }
+
+    // 2. Selected hero(es) sprites & portraits
+    const uniqueHeroes = Array.from(new Set(heroes));
+    for (const h of uniqueHeroes) {
+      urls.add(`./orig/ui/hud_head_${h}.png`);
+      if (h === 'yanlong') urls.add('./orig/ui/name_1322.png');
+      if (h === 'fengying') urls.add('./orig/ui/name_1314.png');
+
+      const hMap = this.manifest.heroes[h];
+      if (hMap) {
+        for (const strip of Object.values(hMap)) {
+          urls.add(strip.url);
+        }
+      }
+    }
+
+    // 3. Only the enemy families appearing in this stage
+    const families = new Set<string>();
+    for (const arch of enemyArchetypes) {
+      families.add(ENEMY_SPRITE_FAMILY[arch] ?? 'goblin');
+    }
+    for (const fam of families) {
+      const eMap = this.manifest.enemies[fam];
+      if (eMap) {
+        for (const strip of Object.values(eMap)) {
+          urls.add(strip.url);
+        }
+      }
+    }
+
+    // 4. Core combat hit & SuperStart effects
+    for (const fxKey of CORE_EFFECT_KEYS) {
+      const strip = this.manifest.effects[fxKey];
+      if (strip) urls.add(strip.url);
+    }
+
+    const queue = Array.from(urls).filter((u) => !this.decoded.has(u));
+    const total = queue.length;
+    if (total === 0) {
+      onProgress?.(100);
+      return;
+    }
+
+    let done = 0;
+    onProgress?.(5);
+    const CONCURRENCY = 6;
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < queue.length) {
+        const idx = cursor;
+        cursor += 1;
+        await this.ensureDecoded(queue[idx]);
+        done += 1;
+        onProgress?.(Math.min(100, Math.round((done / total) * 100)));
+      }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
+  }
+
   getSceneImage(key: string): HTMLImageElement | null {
-    const img = this.sceneImages.get(key);
-    if (img && img.complete && img.naturalWidth > 0) return img;
+    let img = this.sceneImages.get(key);
+    if (!img) {
+      const url = CURATED_SCENES[key];
+      if (!url) return null;
+      img = this.loadImg(url);
+      this.sceneImages.set(key, img);
+    }
+    if (img.complete && img.naturalWidth > 0) return img;
     return null;
   }
 
   private pickFrame(strip: SpriteStripMeta | undefined, elapsedSec: number, loop: boolean): ResolvedFrame | null {
     if (!strip || strip.frames.length === 0) return null;
-    const img = this.images.get(strip.url);
-    if (!img || !img.complete || img.naturalWidth === 0) return null;
+    let img = this.images.get(strip.url);
+    if (!img) {
+      img = this.loadImg(strip.url);
+    }
+    if (!img.complete || img.naturalWidth === 0) return null;
 
     const fps = this.manifest?.fps ?? 32;
     const totalTicks = strip.frames.reduce((acc, f) => acc + Math.max(1, f.hold), 0);

@@ -1,4 +1,5 @@
 import './styles/main.css';
+import { STAGES } from './data/stages';
 import { AudioEngine } from './engine/audio';
 import { InputManager } from './engine/input';
 import { SpriteAtlas } from './engine/SpriteAtlas';
@@ -100,7 +101,7 @@ const screens = new ScreenManager(screenRoot, save, {
   onStartBattle: (payload) => {
     audio.unlock();
     lastLaunch = payload;
-    launchBattle(payload);
+    void launchBattle(payload);
   },
   onToggleP2Scheme: (scheme) => {
     save = updateP2Scheme(save, scheme);
@@ -115,7 +116,7 @@ const screens = new ScreenManager(screenRoot, save, {
   },
   onResume: () => togglePause(),
   onRestart: () => {
-    if (lastLaunch) launchBattle(lastLaunch);
+    if (lastLaunch) void launchBattle(lastLaunch);
   },
   onNextStage: () => {
     if (lastLaunch) {
@@ -124,7 +125,7 @@ const screens = new ScreenManager(screenRoot, save, {
         stageIndex: Math.min(7, lastLaunch.stageIndex + 1),
       };
       lastLaunch = next;
-      launchBattle(next);
+      void launchBattle(next);
     }
   },
 });
@@ -137,7 +138,30 @@ function goToTitle(): void {
   screens.renderTitle();
 }
 
-function launchBattle(payload: SelectPayload): void {
+let battleLaunchSeq = 0;
+
+async function launchBattle(payload: SelectPayload): Promise<void> {
+  const seq = ++battleLaunchSeq;
+  engine.setPaused(true);
+  hud.hide();
+  screens.renderLoading(0, '正在同步 ERP 光影铠甲数据...');
+
+  const heroes = payload.mode === 'campaign' ? [payload.p1Hero] : [payload.p1Hero, payload.p2Hero];
+  const stageCfg = STAGES[Math.max(0, Math.min(STAGES.length - 1, payload.stageIndex))];
+  const theme = payload.mode === 'pk' ? payload.pkArena : stageCfg.theme;
+  const enemyArchetypes =
+    payload.mode === 'pk'
+      ? []
+      : stageCfg.waves.flatMap((w) => w.spawns.map((s) => s.archetype));
+
+  await atlas.preloadBattle(heroes, enemyArchetypes, theme, (pct) => {
+    if (seq === battleLaunchSeq) {
+      screens.renderLoading(pct, '正在同步 ERP 光影铠甲数据...');
+    }
+  });
+
+  if (seq !== battleLaunchSeq) return;
+
   screenState = 'playing';
   screens.clear();
   input.clearAll();

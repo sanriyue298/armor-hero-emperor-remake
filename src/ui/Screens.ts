@@ -42,9 +42,9 @@ const ORIG_NAMEPLATES: Partial<Record<PlayableHeroId, string>> = {
 };
 
 const ORIG_STANDS: Record<PlayableHeroId, string> = {
-  yanlong: './orig/ui/stand_yanlong.png',
-  fengying: './orig/ui/stand_fengying.png',
-  dihuang: './orig/ui/stand_dihuang.png',
+  yanlong: './orig/ui/stand_yanlong.webp',
+  fengying: './orig/ui/stand_fengying.webp',
+  dihuang: './orig/ui/stand_dihuang.webp',
 };
 
 const ORIG_CARDS: Record<PlayableHeroId, string> = {
@@ -87,6 +87,27 @@ export class ScreenManager {
 
   private enablePointer(): void {
     this.root.style.pointerEvents = 'auto';
+  }
+
+  renderLoading(pct: number, label = '正在同步 ERP 光影铠甲数据...'): void {
+    this.enablePointer();
+    const existingFill = this.root.querySelector<HTMLElement>('[data-load-fill]');
+    const existingPct = this.root.querySelector<HTMLElement>('[data-load-pct]');
+    if (existingFill && existingPct) {
+      existingFill.style.width = `${pct}%`;
+      existingPct.textContent = `${pct}%`;
+      return;
+    }
+    this.root.innerHTML = `
+      <div class="screen erp-loading-screen">
+        <div class="erp-load-box">
+          <img class="erp-load-logo" src="./orig/ui/erp_logo_1249.png" alt="ERP" />
+          <div class="erp-load-title">${label}</div>
+          <div class="erp-load-track"><div class="erp-load-fill" data-load-fill style="width:${pct}%"></div></div>
+          <div class="erp-load-pct" data-load-pct>${pct}%</div>
+        </div>
+      </div>
+    `;
   }
 
   renderIntro(): void {
@@ -178,7 +199,7 @@ export class ScreenManager {
 
     this.root.innerHTML = `
       <div class="screen orig-title-screen">
-        <img class="orig-title-bg" src="./orig/ui/title_bg.png" alt="铠甲勇士激斗传" />
+        <img class="orig-title-bg" src="./orig/ui/title_bg.webp" alt="铠甲勇士激斗传" />
         <nav class="orig-title-menu">
           <button class="orig-gold-link" data-action="mode-campaign">- 开始游戏 -</button>
           <button class="orig-gold-link" data-action="mode-coop">- 双人模式 -</button>
