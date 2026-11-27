@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#4d1247"/>
+      <stop offset="55%" stop-color="#1d0929"/>
+      <stop offset="100%" stop-color="#07040c"/>
+    </radialGradient>
+    <linearGradient id="carapace" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#47285e"/>
+      <stop offset="50%" stop-color="#1e102b"/>
+      <stop offset="100%" stop-color="#0c0612"/>
+    </linearGradient>
+    <linearGradient id="horn" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ff3864"/>
+      <stop offset="100%" stop-color="#5c0d29"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="360" height="480" fill="url(#bg)"/>
+  <!-- Dark purple lightning aura -->
+  <g stroke="#c938ff" stroke-width="3" fill="none" opacity="0.7" filter="url(#glow)">
+    <polyline points="40,40 85,120 60,185 110,255"/>
+    <polyline points="325,55 275,130 300,200 250,275"/>
+    <polyline points="180,15 162,72 196,105"/>
+  </g>
+  <!-- Massive demonic pauldrons -->
+  <path d="M25,480 L55,255 L118,225 L242,225 L305,255 L335,480 Z" fill="url(#carapace)" stroke="#ff2957" stroke-width="3"/>
+  <path d="M55,260 L12,175 L88,220 L124,258 Z" fill="#180a24" stroke="#d42bff" stroke-width="3"/>
+  <path d="M305,260 L348,175 L272,220 L236,258 Z" fill="#180a24" stroke="#d42bff" stroke-width="3"/>
+  <!-- Glowing chest dark core -->
+  <polygon points="180,268 228,318 180,382 132,318" fill="#110617" stroke="#ff2957" stroke-width="4" filter="url(#glow)"/>
+  <polygon points="180,286 208,318 180,360 152,318" fill="#ff2957" filter="url(#glow)"/>
+  <!-- Rib plates -->
+  <path d="M105,305 L144,325 M100,350 L146,362 M255,305 L216,325 M260,350 L214,362" stroke="#c938ff" stroke-width="5" stroke-linecap="round"/>
+  <!-- Horned Demon Skull Head -->
+  <path d="M132,128 L72,48 L112,155 Z" fill="url(#horn)" stroke="#ff8fa8" stroke-width="2"/>
+  <path d="M228,128 L288,48 L248,155 Z" fill="url(#horn)" stroke="#ff8fa8" stroke-width="2"/>
+  <path d="M122,126 Q180,82 238,126 L226,222 Q180,256 134,222 Z" fill="#170b22" stroke="#d42bff" stroke-width="3.5"/>
+  <!-- Four sinister glowing crimson eyes -->
+  <g fill="#ff1f44" filter="url(#glow)">
+    <polygon points="136,158 168,168 144,178"/>
+    <polygon points="224,158 192,168 216,178"/>
+    <polygon points="145,136 168,148 150,152"/>
+    <polygon points="215,136 192,148 210,152"/>
+  </g>
+  <!-- Fanged visor jaw -->
+  <path d="M148,204 L162,220 L172,204 L180,222 L188,204 L198,220 L212,204" fill="none" stroke="#ff4268" stroke-width="4" stroke-linejoin="round"/>
+</svg>

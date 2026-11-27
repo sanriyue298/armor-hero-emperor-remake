@@ -1,0 +1,71 @@
+{
+  "signature": "CWS",
+  "swf_version": 10,
+  "uncompressed_size": 13013178,
+  "width_px": 660.0,
+  "height_px": 460.0,
+  "fps": 32.0,
+  "main_frame_count": 5,
+  "tag_summary": {
+    "39": 31,
+    "12": 10,
+    "76": 5,
+    "1": 5,
+    "87": 3,
+    "82": 2,
+    "75": 2,
+    "73": 2,
+    "88": 2,
+    "69": 1,
+    "77": 1,
+    "9": 1,
+    "86": 1,
+    "2": 1,
+    "37": 1,
+    "26": 1,
+    "0": 1
+  },
+  "frame_labels": [],
+  "exports": [],
+  "symbols": [
+    {
+      "id": 4,
+      "name": "swp"
+    },
+    {
+      "id": 20,
+      "name": "  swp"
+    },
+    {
+      "id": 27,
+      "name": " s w p "
+    },
+    {
+      "id": 31,
+      "name": "  swp "
+    },
+    {
+      "id": 38,
+      "name": " swp "
+    }
+  ],
+  "interesting_as2_strings": [],
+  "edit_text_cn": [
+    "您",
+    "的<font face=\"_sans\">Flash</font>",
+    "播",
+    "放",
+    "器",
+    "版",
+    "本",
+    "过",
+    "低",
+    "请",
+    "点",
+    "此",
+    "下",
+    "载",
+    "最",
+    "新"
+  ]
+}

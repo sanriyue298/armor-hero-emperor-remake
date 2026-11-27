@@ -1,0 +1,15 @@
+feature,area,priority,original,clone,notes
+Space Intro Cutscene with Skip button,Screens,must,yes,yes,Animated five-element sun orb intro with bottom-left --跳过-- button
+Title Screen with 3 Modes (1P / 2P / PK),Screens,must,yes,yes,- 开始游戏 - / - 双人模式 - / - P K模式 - gold menu + archive/controls modals
+ERP 6-Slot Character Select UI,Screens,must,yes,yes,Sci-fi cyan ERP frame + Yin-Yang + equalizer + 3 unlocked (炎龙/风鹰/帝皇) + 3 locked slots
+Angled Tech HUD with 10-Segment Cyan Energy Bar,HUD,must,yes,yes,Portrait + top green guard bar + middle yellow-orange HP bar + 10 cyan energy segments + bottom-left Stage badge
+Yanlong Hero Faithful Moveset,Heroes,must,yes,yes,J combo + S+J 烈焰镖 boomerang + U 封魔斩 + I 烈焰弓 + O 火焰拳 + H 觉醒/封印
+Fengying Hero Faithful Moveset,Heroes,must,yes,yes,J fast combo + double jump + SD+J 风鹰轮 + U 风鹰剑 + I 风鹰弩 + O 穿风刺 + H 觉醒/封印
+Emperor Hero (帝皇侠) Full Expansion,Heroes,must,no,yes,NEW: 极光剑/极光盾完美弹反 + W+J 极光升龙斩 + S+J 五行光盾冲击 + U 禅定印时停 + I 乾坤极光 + O 五圣必杀金龙 + H 终极帝皇形态/帝皇降魔歼灭斩
+2.5D Beat-Em-Up Combat & Knockdown Protection,Combat,must,yes,yes,Z-depth movement + air juggle + hitstop + screen shake + guard break + ground knockdown protection
+Stage 1 Forest & Rusted Steel Truss Bridge,Stages,must,yes,yes,1:1 atmospheric homage to original 236.swf Stage 1 visual composition
+Full 8-Stage Main Campaign & Boss Sealing QTE,Stages,should,partial,yes,8 themed stages from Steel Bridge to Final Shadow Altar with <=15% HP boss sealing QTE
+Local 2-Player Co-op Mode,Modes,must,yes,yes,Dual independent controls (Numpad + Compact laptop fallback) + dual HUD + shared waves + partner revive
+PK 1v1 VS Mode (P1 vs CPU & P1 vs P2),Modes,must,yes,yes,Best-of-3 rounds + mirrored HUD + AI sparring opponent + 4 selectable arenas
+Web Audio Tokusatsu BGM & Combat SFX,Audio,should,yes,yes,Clean-room synthesized rock BGM + Ultimate Emperor variation + combat/sealing SFX
+Save Progress & Sealed Monster Archive,Meta,could,no,yes,localStorage persistence for cleared stages / sealed bosses / PK stats / key layout

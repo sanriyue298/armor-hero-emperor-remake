@@ -1,0 +1,257 @@
+import './styles/main.css';
+import { AudioEngine } from './engine/audio';
+import { InputManager } from './engine/input';
+import { SpriteAtlas } from './engine/SpriteAtlas';
+import {
+  loadSave,
+  persistSave,
+  recordPkWin,
+  recordSealedBoss,
+  recordStageClear,
+  updateP2Scheme,
+} from './engine/save';
+import { CharacterRenderer } from './game/CharacterRenderer';
+import { GameEngine } from './game/GameEngine';
+import { StageRenderer } from './game/StageRenderer';
+import { HudOverlay } from './ui/HudOverlay';
+import { ScreenManager, type SelectPayload } from './ui/Screens';
+import type { ScreenState } from './types/game';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+const ctx = canvas.getContext('2d')!;
+const hudRoot = document.getElementById('hud-layer')!;
+const screenRoot = document.getElementById('screen-layer')!;
+
+let save = loadSave();
+const input = new InputManager(save.p2KeyScheme);
+input.attach(window);
+
+const atlas = new SpriteAtlas();
+void atlas.load();
+
+const audio = new AudioEngine(save.muted);
+const stageRenderer = new StageRenderer(atlas);
+const charRenderer = new CharacterRenderer(atlas);
+
+let screenState: ScreenState = 'intro';
+let lastLaunch: SelectPayload | null = null;
+let introTimer = 3.2;
+
+const engine = new GameEngine(input, audio, {
+  onStageClear: (stageId, totalScore, isFinal) => {
+    save = recordStageClear(save, stageId, totalScore);
+    screens.updateSave(save);
+    screenState = isFinal ? 'campaign_victory' : 'stage_clear';
+    engine.setPaused(true);
+    screens.renderStageClear(stageId, totalScore, isFinal);
+  },
+  onGameOver: (stageId, totalScore) => {
+    save = { ...save, highScore: Math.max(save.highScore, totalScore) };
+    persistSave(save);
+    screens.updateSave(save);
+    screenState = 'game_over';
+    engine.setPaused(true);
+    screens.renderGameOver(stageId, totalScore);
+  },
+  onPkMatchEnd: (winnerSlot, pk) => {
+    if (winnerSlot === 1) {
+      save = recordPkWin(save);
+      screens.updateSave(save);
+    }
+    const winner = engine.fighters[winnerSlot - 1];
+    screenState = 'pk_result';
+    engine.setPaused(true);
+    screens.renderPkResult(winner.name, winner.heroId, pk);
+  },
+  onBossSealed: (bossName) => {
+    save = recordSealedBoss(save, bossName);
+    screens.updateSave(save);
+  },
+});
+
+const hud = new HudOverlay(hudRoot, {
+  onToggleMute: () => {
+    const muted = audio.toggleMute();
+    save = { ...save, muted };
+    persistSave(save);
+    screens.updateSave(save);
+  },
+  onOpenPause: () => togglePause(),
+  onBackToMenu: () => goToTitle(),
+});
+
+const screens = new ScreenManager(screenRoot, save, {
+  onSkipIntro: () => {
+    audio.unlock();
+    audio.playUiClick();
+    goToTitle();
+  },
+  onChooseMode: (mode) => {
+    audio.unlock();
+    audio.playUiClick();
+    screenState = 'select';
+    hud.hide();
+    screens.renderSelect(mode);
+  },
+  onBackTitle: () => {
+    audio.playUiClick();
+    goToTitle();
+  },
+  onStartBattle: (payload) => {
+    audio.unlock();
+    lastLaunch = payload;
+    launchBattle(payload);
+  },
+  onToggleP2Scheme: (scheme) => {
+    save = updateP2Scheme(save, scheme);
+    input.setP2Scheme(scheme);
+    screens.updateSave(save);
+  },
+  onToggleMute: () => {
+    const muted = audio.toggleMute();
+    save = { ...save, muted };
+    persistSave(save);
+    screens.updateSave(save);
+  },
+  onResume: () => togglePause(),
+  onRestart: () => {
+    if (lastLaunch) launchBattle(lastLaunch);
+  },
+  onNextStage: () => {
+    if (lastLaunch) {
+      const next: SelectPayload = {
+        ...lastLaunch,
+        stageIndex: Math.min(7, lastLaunch.stageIndex + 1),
+      };
+      lastLaunch = next;
+      launchBattle(next);
+    }
+  },
+});
+
+function goToTitle(): void {
+  screenState = 'title';
+  engine.setPaused(true);
+  hud.hide();
+  audio.setBgm('title');
+  screens.renderTitle();
+}
+
+function launchBattle(payload: SelectPayload): void {
+  screenState = 'playing';
+  screens.clear();
+  input.clearAll();
+  if (payload.mode === 'campaign') {
+    engine.startCampaign(payload.p1Hero, payload.stageIndex);
+  } else if (payload.mode === 'coop') {
+    engine.startCoop(payload.p1Hero, payload.p2Hero, payload.stageIndex);
+  } else {
+    engine.startPk(payload.p1Hero, payload.p2Hero, payload.pkVsCpu, payload.pkArena);
+  }
+  canvas.focus();
+}
+
+function togglePause(): void {
+  if (screenState === 'playing') {
+    screenState = 'paused';
+    engine.setPaused(true);
+    screens.renderPause(engine.fighters[0]?.heroId ?? 'yanlong');
+  } else if (screenState === 'paused') {
+    screenState = 'playing';
+    screens.clear();
+    engine.setPaused(false);
+    canvas.focus();
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && (screenState === 'playing' || screenState === 'paused')) {
+    e.preventDefault();
+    togglePause();
+  }
+});
+
+// Boot at Intro Cutscene (homage to 236.swf)
+screens.renderIntro();
+
+// Render pipeline
+function renderScene(): void {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (screenState !== 'playing' && screenState !== 'paused' && screenState !== 'stage_clear' && screenState !== 'campaign_victory' && screenState !== 'pk_result' && screenState !== 'game_over') {
+    return;
+  }
+
+  ctx.save();
+  if (engine.shakeTimer > 0 && engine.shakeMagnitude > 0) {
+    const sx = (Math.random() - 0.5) * 2 * engine.shakeMagnitude;
+    const sy = (Math.random() - 0.5) * 2 * engine.shakeMagnitude;
+    ctx.translate(sx, sy);
+  }
+
+  stageRenderer.renderBackground(ctx, engine);
+
+  // Depth-sorted entities (2.5D painter's algorithm by Z)
+  type DrawItem = { z: number; draw: () => void };
+  const drawList: DrawItem[] = [];
+
+  for (const crate of engine.crates) {
+    if (!crate.broken) {
+      drawList.push({ z: crate.z, draw: () => stageRenderer.renderCrate(ctx, crate, engine.cameraX) });
+    }
+  }
+  for (const item of engine.pickups) {
+    drawList.push({ z: item.z, draw: () => stageRenderer.renderPickup(ctx, item, engine.cameraX, engine.elapsedTime) });
+  }
+  const frozen = engine.timeStopTimer > 0;
+  for (const enemy of engine.enemies) {
+    drawList.push({
+      z: enemy.z,
+      draw: () => charRenderer.renderEnemy(ctx, enemy, engine.cameraX, engine.elapsedTime, frozen),
+    });
+  }
+  for (const fighter of engine.fighters) {
+    drawList.push({
+      z: fighter.z,
+      draw: () => charRenderer.renderFighter(ctx, fighter, engine.cameraX, engine.elapsedTime),
+    });
+  }
+
+  drawList.sort((a, b) => a.z - b.z);
+  for (const item of drawList) item.draw();
+
+  // Projectiles, foreground railing, visual effects & floating damage numbers on top
+  for (const proj of engine.projectiles) {
+    charRenderer.renderProjectile(ctx, proj, engine.cameraX, engine.elapsedTime);
+  }
+  stageRenderer.renderForeground(ctx, engine);
+  for (const fx of engine.effects) {
+    charRenderer.renderEffect(ctx, fx, engine.cameraX);
+  }
+  for (const ft of engine.texts) {
+    charRenderer.renderFloatingText(ctx, ft, engine.cameraX);
+  }
+
+  ctx.restore();
+}
+
+let lastTime = performance.now();
+function loop(now: number): void {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (screenState === 'intro') {
+    introTimer -= dt;
+    if (introTimer <= 0) {
+      goToTitle();
+    }
+  } else if (screenState === 'playing') {
+    engine.update(dt);
+    hud.render(engine.getHudSnapshot());
+  }
+
+  renderScene();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
