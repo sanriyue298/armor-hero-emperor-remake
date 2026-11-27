@@ -1,5 +1,7 @@
 # 铠甲勇士激斗传：炎龙觉醒 · 帝皇降临（1:1 原版级 Web 复刻版）
 
+> 🎮 **公网在线直接游玩**：**[https://sanriyue298.github.io/armor-hero-emperor-remake/](https://sanriyue298.github.io/armor-hero-emperor-remake/)**（电脑浏览器打开即玩，支持单人 / 双人同屏 / PK 1v1）
+>
 > 基于经典 Flash 动作清版格斗游戏《铠甲勇士激斗传：炎龙登场》深度逆向与 1:1 高精度复刻，原生 `660×460 @ 32fps` 画面比例、原汁原味 ERP 金属选人台、`StateBarMc` 斜切金属战斗 HUD、KOF/DNF 双键拳腿连段与 `SuperStart` 黑屏定格特写，并深度整合全新终极英雄——**帝皇侠（五行终极太阳铠甲）**。
 
 ![游戏标题画面](./docs/screenshots/01_title.png)
