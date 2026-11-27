@@ -28,7 +28,14 @@ const input = new InputManager(save.p2KeyScheme);
 input.attach(window);
 
 const atlas = new SpriteAtlas();
-void atlas.load();
+void atlas.preloadMenuWarmup();
+
+// Register lightweight Cache-First Service Worker for instant repeat visits on GitHub Pages
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
 
 const audio = new AudioEngine(save.muted);
 const stageRenderer = new StageRenderer(atlas);
@@ -149,12 +156,16 @@ async function launchBattle(payload: SelectPayload): Promise<void> {
   const heroes = payload.mode === 'campaign' ? [payload.p1Hero] : [payload.p1Hero, payload.p2Hero];
   const stageCfg = STAGES[Math.max(0, Math.min(STAGES.length - 1, payload.stageIndex))];
   const theme = payload.mode === 'pk' ? payload.pkArena : stageCfg.theme;
-  const enemyArchetypes =
+  const wave1Archetypes =
     payload.mode === 'pk'
       ? []
-      : stageCfg.waves.flatMap((w) => w.spawns.map((s) => s.archetype));
+      : (stageCfg.waves[0]?.spawns.map((s) => s.archetype) ?? []);
+  const laterArchetypes =
+    payload.mode === 'pk'
+      ? []
+      : stageCfg.waves.slice(1).flatMap((w) => w.spawns.map((s) => s.archetype));
 
-  await atlas.preloadBattle(heroes, enemyArchetypes, theme, (pct) => {
+  await atlas.preloadBattle(heroes, wave1Archetypes, laterArchetypes, theme, (pct) => {
     if (seq === battleLaunchSeq) {
       screens.renderLoading(pct, '正在同步 ERP 光影铠甲数据...');
     }

@@ -60,6 +60,12 @@ const THEME_SCENE_KEYS: Record<StageTheme, string[]> = {
   final_altar: ['stage3_storm', 'boss1_bg', 'stage1_floor', 'stage1_crate'],
 };
 
+const CORE_HERO_KEYS = [
+  'stand', 'walk_f', 'walk_b', 'dash', 'dodge', 'jump', 'jump_f', 'land',
+  'p1', 'p2', 'p3', 'k1', 'k2', 'k3', 'air_p', 'air_k', 'dash_atk',
+  'hurt', 'hurt2', 'launched', 'down', 'getup', 'die',
+];
+
 const CORE_EFFECT_KEYS = ['fire1', 'fire1_blue', 'boom1', 'super1', 'super_ci', 'yl_wave', 'fy_quan1'];
 
 export const ENEMY_SPRITE_FAMILY: Record<EnemyArchetype, string> = {
@@ -105,6 +111,24 @@ export class SpriteAtlas {
     }
   }
 
+  /**
+   * Quietly warms up Stage 1 backgrounds & manifest while user is on Title / ERP Select,
+   * so clicking a hero enters battle near-instantly!
+   */
+  async preloadMenuWarmup(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    await this.load();
+    const warmupUrls: string[] = [];
+    for (const key of THEME_SCENE_KEYS.forest_bridge) {
+      const u = CURATED_SCENES[key];
+      if (u) {
+        this.sceneImages.set(key, this.loadImg(u));
+        warmupUrls.push(u);
+      }
+    }
+    await this.decodeBatch(warmupUrls, 3);
+  }
+
   private loadImg(url: string): HTMLImageElement {
     const existing = this.images.get(url);
     if (existing) return existing;
@@ -142,14 +166,42 @@ export class SpriteAtlas {
     });
   }
 
+  private async decodeBatch(
+    urls: string[],
+    concurrency: number,
+    onProgress?: (pct: number) => void
+  ): Promise<void> {
+    const queue = Array.from(new Set(urls)).filter((u) => !this.decoded.has(u));
+    const total = queue.length;
+    if (total === 0) {
+      onProgress?.(100);
+      return;
+    }
+    let done = 0;
+    let cursor = 0;
+    onProgress?.(8);
+    const worker = async () => {
+      while (cursor < queue.length) {
+        const idx = cursor++;
+        await this.ensureDecoded(queue[idx]);
+        done += 1;
+        onProgress?.(Math.min(100, Math.round((done / total) * 100)));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, total) }, () => worker()));
+  }
+
   /**
-   * Priority on-demand preloader: downloads & GPU-decodes ONLY the active hero(es),
-   * current stage enemies, current arena layers, and core effects before battle starts!
-   * Prevents 200-file network stampedes on public CDN and eliminates fallback boxes & frame hitches.
+   * Two-Phase Ultra-Fast Mega-Atlas Preloader:
+   * - Phase 1 (awaited with progress bar): ONLY ~6–8 files (~600–900 KB total):
+   *   current stage scene + hero core mega-atlas + HUD portrait + Wave 1 enemy mega-atlas.
+   * - Phase 2 (silent background stream right after entering battle):
+   *   hero skill mega-atlas + effects mega-atlas + later waves / Boss enemy mega-atlases.
    */
   async preloadBattle(
     heroes: PlayableHeroId[],
-    enemyArchetypes: EnemyArchetype[],
+    wave1Archetypes: EnemyArchetype[],
+    laterArchetypes: EnemyArchetype[],
     theme: StageTheme,
     onProgress?: (pct: number) => void
   ): Promise<void> {
@@ -157,75 +209,69 @@ export class SpriteAtlas {
     await this.load();
     if (!this.manifest) return;
 
-    const urls = new Set<string>();
+    const phase1Urls = new Set<string>();
+    const phase2Urls = new Set<string>();
 
-    // 1. Current stage backgrounds & floor
+    // 1. Current stage scene layers (Phase 1 — often already warmed up from menu!)
     for (const key of THEME_SCENE_KEYS[theme] ?? THEME_SCENE_KEYS.forest_bridge) {
       const u = CURATED_SCENES[key];
       if (u) {
         this.sceneImages.set(key, this.loadImg(u));
-        urls.add(u);
+        phase1Urls.add(u);
       }
     }
 
-    // 2. Selected hero(es) sprites & portraits
+    // 2. Selected hero(es): core atlas in Phase 1 (1 file!), skills atlas in Phase 2 (1 file!)
     const uniqueHeroes = Array.from(new Set(heroes));
     for (const h of uniqueHeroes) {
-      urls.add(`./orig/ui/hud_head_${h}.png`);
-      if (h === 'yanlong') urls.add('./orig/ui/name_1322.png');
-      if (h === 'fengying') urls.add('./orig/ui/name_1314.png');
+      phase1Urls.add(`./orig/ui/hud_head_${h}.png`);
+      if (h === 'yanlong') phase1Urls.add('./orig/ui/name_1322.png');
+      if (h === 'fengying') phase1Urls.add('./orig/ui/name_1314.png');
 
       const hMap = this.manifest.heroes[h];
       if (hMap) {
-        for (const strip of Object.values(hMap)) {
-          urls.add(strip.url);
+        for (const [animKey, strip] of Object.entries(hMap)) {
+          if (CORE_HERO_KEYS.includes(animKey)) {
+            phase1Urls.add(strip.url);
+          } else {
+            phase2Urls.add(strip.url);
+          }
         }
       }
     }
 
-    // 3. Only the enemy families appearing in this stage
-    const families = new Set<string>();
-    for (const arch of enemyArchetypes) {
-      families.add(ENEMY_SPRITE_FAMILY[arch] ?? 'goblin');
-    }
-    for (const fam of families) {
+    // 3. Wave 1 enemies in Phase 1 (usually 1 tiny 34KB atlas!), later waves / Boss in Phase 2
+    const wave1Fams = new Set(wave1Archetypes.map((a) => ENEMY_SPRITE_FAMILY[a] ?? 'goblin'));
+    for (const fam of wave1Fams) {
       const eMap = this.manifest.enemies[fam];
       if (eMap) {
-        for (const strip of Object.values(eMap)) {
-          urls.add(strip.url);
-        }
+        for (const strip of Object.values(eMap)) phase1Urls.add(strip.url);
       }
     }
 
-    // 4. Core combat hit & SuperStart effects
+    const laterFams = new Set(laterArchetypes.map((a) => ENEMY_SPRITE_FAMILY[a] ?? 'goblin'));
+    for (const fam of laterFams) {
+      if (wave1Fams.has(fam)) continue;
+      const eMap = this.manifest.enemies[fam];
+      if (eMap) {
+        for (const strip of Object.values(eMap)) phase2Urls.add(strip.url);
+      }
+    }
+
+    // 4. Hit/Super effects mega-atlas streams silently in Phase 2 (starts downloading immediately after Phase 1)
     for (const fxKey of CORE_EFFECT_KEYS) {
       const strip = this.manifest.effects[fxKey];
-      if (strip) urls.add(strip.url);
+      if (strip) phase2Urls.add(strip.url);
     }
 
-    const queue = Array.from(urls).filter((u) => !this.decoded.has(u));
-    const total = queue.length;
-    if (total === 0) {
-      onProgress?.(100);
-      return;
+    // Await Phase 1 (~6–8 tiny files -> fast even on slow overseas connections!)
+    await this.decodeBatch(Array.from(phase1Urls), 6, onProgress);
+
+    // Fire-and-forget Phase 2 background stream while player plays Henshin intro & Wave 1
+    const bgList = Array.from(phase2Urls).filter((u) => !phase1Urls.has(u));
+    if (bgList.length > 0) {
+      void this.decodeBatch(bgList, 3);
     }
-
-    let done = 0;
-    onProgress?.(5);
-    const CONCURRENCY = 6;
-    let cursor = 0;
-
-    const worker = async () => {
-      while (cursor < queue.length) {
-        const idx = cursor;
-        cursor += 1;
-        await this.ensureDecoded(queue[idx]);
-        done += 1;
-        onProgress?.(Math.min(100, Math.round((done / total) * 100)));
-      }
-    };
-
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
   }
 
   getSceneImage(key: string): HTMLImageElement | null {
@@ -272,7 +318,12 @@ export class SpriteAtlas {
     const map = this.manifest?.heroes[heroId];
     if (!map) return null;
     const strip = map[animKey] ?? map.stand;
-    return this.pickFrame(strip, elapsedSec, loop);
+    const res = this.pickFrame(strip, elapsedSec, loop);
+    // Graceful fallback to stand if Phase 2 skill atlas is still streaming in the first second
+    if (!res && animKey !== 'stand' && map.stand) {
+      return this.pickFrame(map.stand, elapsedSec, true);
+    }
+    return res;
   }
 
   getEnemyFrame(
