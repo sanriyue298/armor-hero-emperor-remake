@@ -1,5 +1,5 @@
 // Lightweight Cache-First Service Worker for instant 0.2s repeat visits on GitHub Pages
-const CACHE_NAME = 'armor-hero-cache-v3';
+const CACHE_NAME = 'armor-hero-cache-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

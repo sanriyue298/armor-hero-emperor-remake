@@ -12,6 +12,7 @@ import {
   spawnMoveProjectiles,
 } from './CombatSystem';
 import { computeEnemyAI, computePkCpuInput } from './EnemyAI';
+import { createFinisherState } from './FinisherSystem';
 import {
   createSealingState,
   handleSealInput,
@@ -20,12 +21,14 @@ import {
   shouldTriggerSeal,
   updateSealingTimer,
 } from './SealingSystem';
+import { VfxSystem } from './VfxSystem';
 import type {
   BreakableCrate,
   CutinBanner,
   EnemyArchetype,
   EnemyEntity,
   FighterEntity,
+  FinisherState,
   FloatingText,
   GameMode,
   HudSnapshot,
@@ -86,6 +89,8 @@ export class GameEngine {
   public stageClearDelay = 0;
 
   public sealing: SealingState | null = null;
+  public finisher: FinisherState | null = null;
+  public vfx = new VfxSystem();
   public pk: PkMatchState | null = null;
   public cutin: CutinBanner | null = null;
   public bossWarningTimer = 0;
@@ -96,6 +101,7 @@ export class GameEngine {
   private paused = false;
   private lastHitEnemyUid: string | null = null;
   private lastHitEnemyTimer = 0;
+  private afterimageTick = 0;
 
   constructor(input: InputManager, audio: AudioEngine, callbacks: EngineCallbacks = {}) {
     this.input = input;
@@ -237,11 +243,14 @@ export class GameEngine {
     this.stageCleared = false;
     this.stageClearDelay = 0;
     this.sealing = null;
+    this.finisher = null;
+    this.vfx.clear();
     this.pk = null;
     this.cutin = null;
     this.bossWarningTimer = 0;
     this.lastHitEnemyUid = null;
     this.lastHitEnemyTimer = 0;
+    this.afterimageTick = 0;
     this.paused = false;
   }
 
@@ -263,17 +272,18 @@ export class GameEngine {
       const profile = HEROES[f.heroId];
       this.effects.push({
         uid: nextUid('fx'),
-        kind: 'henshin_beam',
+        kind: f.heroId === 'dihuang' ? 'emperor_henshin' : 'henshin_beam',
         x: f.x,
         y: 0,
         z: f.z,
-        radius: 56,
+        radius: 62,
         color: profile.palette.glow,
         secondaryColor: '#ffffff',
-        life: 0.65,
-        maxLife: 0.65,
+        life: f.heroId === 'dihuang' ? 0.92 : 0.65,
+        maxLife: f.heroId === 'dihuang' ? 0.92 : 0.65,
         text: profile.henshinLine,
       });
+      this.vfx.spawnSkillBurst(f.x, 12, f.z, f.heroId, profile.palette.glow);
     }
   }
 
@@ -289,6 +299,16 @@ export class GameEngine {
       },
       onHitstop: (sec: number) => {
         this.hitstopTimer = Math.max(this.hitstopTimer, sec);
+      },
+      onHitVfx: (
+        x: number,
+        y: number,
+        z: number,
+        color: string,
+        heavy: boolean,
+        heroId?: PlayableHeroId
+      ) => {
+        this.vfx.spawnHitBurst(x, y, z, color, heavy, heroId);
       },
       pkDamageScale: this.mode === 'pk' ? 0.72 : 1.0,
     };
@@ -319,12 +339,31 @@ export class GameEngine {
       if (this.lastHitEnemyTimer <= 0) this.lastHitEnemyUid = null;
     }
 
+    // Full-Screen TV Tokusatsu KO / Sealing Finisher Cutscene!
+    if (this.finisher?.active) {
+      this.finisher.elapsed += dt;
+      this.vfx.update(dt);
+      const inp1 = overrideInputs?.[1] ?? this.input.samplePlayer(1, this.mode, this.elapsedTime);
+      const inp2 = overrideInputs?.[2] ?? this.input.samplePlayer(2, this.mode, this.elapsedTime);
+      const skipRequested =
+        this.finisher.elapsed >= 0.55 &&
+        (inp1.attackPressed || inp1.jumpPressed || inp2.attackPressed || inp2.jumpPressed);
+
+      if (this.finisher.elapsed >= this.finisher.duration || skipRequested) {
+        this.completeFinisher();
+      }
+      this.updateDisplayBars(dt);
+      this.input.endFrame();
+      return;
+    }
+
     // Authentic KOF-vs-DNF SuperStart black-flash freeze!
     if (this.superFreezeTimer > 0) {
       this.superFreezeTimer = Math.max(0, this.superFreezeTimer - dt);
       if (this.superFreezeTimer <= 0) {
         this.superFreezeHero = null;
       }
+      this.vfx.update(dt);
       this.updateEffectsAndTexts(dt);
       this.updateDisplayBars(dt);
       this.input.endFrame();
@@ -397,10 +436,34 @@ export class GameEngine {
     }
 
     this.updateProjectiles(dt);
+    this.vfx.update(dt);
     this.updateEffectsAndTexts(dt);
     this.updateCamera(dt);
     this.updateDisplayBars(dt);
     this.input.endFrame();
+  }
+
+  private completeFinisher(): void {
+    const fin = this.finisher;
+    this.finisher = null;
+    if (!fin) return;
+
+    if (fin.onDoneKind === 'boss_seal' || fin.onDoneKind === 'boss_kill') {
+      const boss = this.enemies.find((e) => e.uid === fin.targetUid);
+      const killer =
+        this.fighters.find((f) => f.slot === fin.killerSlot) ??
+        this.fighters.find((f) => f.state !== 'dead') ??
+        this.fighters[0];
+      if (boss && boss.state !== 'dead' && boss.state !== 'sealed') {
+        const isSeal = fin.onDoneKind === 'boss_seal';
+        this.killEnemy(boss, killer, isSeal);
+        if (isSeal) {
+          this.callbacks.onBossSealed?.(boss.name);
+        }
+      }
+    } else if (fin.onDoneKind === 'pk_ko' && fin.pkWinnerSlot) {
+      this.resolvePkRoundWin(fin.pkWinnerSlot, 'K.O.!');
+    }
   }
 
   private updatePkPhase(dt: number): void {
@@ -437,12 +500,31 @@ export class GameEngine {
 
   private checkPkRoundOutcome(): void {
     const pk = this.pk;
-    if (!pk || pk.phase !== 'fighting' || this.fighters.length < 2) return;
+    if (!pk || pk.phase !== 'fighting' || this.fighters.length < 2 || this.finisher?.active) return;
     const p1Dead = this.fighters[0].state === 'dead';
     const p2Dead = this.fighters[1].state === 'dead';
     if (p1Dead || p2Dead) {
-      const winner: 1 | 2 = p2Dead ? 1 : 2;
-      this.resolvePkRoundWin(winner, 'K.O.!');
+      const winnerSlot: 1 | 2 = p2Dead ? 1 : 2;
+      const winner = this.fighters[winnerSlot - 1];
+      const loser = this.fighters[winnerSlot === 1 ? 1 : 0];
+      this.audio.playKo();
+      this.audio.playUltimate();
+      this.finisher = createFinisherState({
+        heroId: winner.heroId,
+        skillName: winner.activeMove?.name ?? HEROES[winner.heroId].moves.skill_o.name,
+        targetName: loser.name,
+        targetX: loser.x,
+        targetY: loser.y,
+        targetZ: loser.z,
+        heroX: winner.x,
+        heroZ: winner.z,
+        facing: winner.facing,
+        isSeal: false,
+        isUltimate: winner.transformed,
+        onDoneKind: 'pk_ko',
+        killerSlot: winnerSlot,
+        pkWinnerSlot: winnerSlot,
+      });
     }
   }
 
@@ -525,6 +607,20 @@ export class GameEngine {
       f.stateTimer -= dt;
       if (f.state === 'dodge') {
         f.x += f.vx * dt;
+        this.afterimageTick += dt;
+        if (this.afterimageTick >= 0.048) {
+          this.afterimageTick = 0;
+          this.vfx.spawnAfterimage(
+            f.heroId,
+            'dodge',
+            Math.max(0, 0.24 - f.stateTimer),
+            f.x,
+            f.y,
+            f.z,
+            f.facing,
+            profile.palette.glow
+          );
+        }
       } else {
         f.vx *= Math.pow(0.08, dt);
         f.x += f.vx * dt;
@@ -560,6 +656,30 @@ export class GameEngine {
         f.invulnTimer = 0.45;
       }
       return;
+    }
+
+    // Emit high-speed hero afterimages during dash or flashy specials!
+    if (f.state === 'dash' || f.state === 'skill') {
+      this.afterimageTick += dt;
+      if (this.afterimageTick >= 0.048) {
+        this.afterimageTick = 0;
+        const aKey =
+          f.state === 'dash'
+            ? 'dash'
+            : f.activeMove?.id === 'skill_o_ult'
+              ? 'skill_o'
+              : (f.activeMove?.id ?? 'stand');
+        this.vfx.spawnAfterimage(
+          f.heroId,
+          aKey,
+          f.state === 'skill' ? f.moveElapsed : f.animTime,
+          f.x,
+          f.y,
+          f.z,
+          f.facing,
+          profile.palette.glow
+        );
+      }
     }
 
     // Active attack or skill execution (with KOF/DNF cancel & 180ms pre-input buffer!)
@@ -736,17 +856,18 @@ export class GameEngine {
     });
     this.effects.push({
       uid: nextUid('fx'),
-      kind: 'henshin_beam',
+      kind: f.heroId === 'dihuang' ? 'emperor_henshin' : 'henshin_beam',
       x: f.x,
       y: 0,
       z: f.z,
       radius: 82,
       color: profile.palette.glow,
       secondaryColor: '#ffffff',
-      life: 0.85,
-      maxLife: 0.85,
+      life: 0.95,
+      maxLife: 0.95,
       text: title,
     });
+    this.vfx.spawnSkillBurst(f.x, 20, f.z, f.heroId, profile.palette.glow);
     this.audio.playUltimate();
     if (f.heroId === 'dihuang') {
       this.audio.setBgm('emperor');
@@ -782,7 +903,7 @@ export class GameEngine {
       f.invulnTimer = Math.max(f.invulnTimer, move.duration * 0.85);
     }
 
-    // Authentic KOF-vs-DNF SuperStart black-flash & energy ring!
+    // Authentic KOF-vs-DNF SuperStart black-flash & signature hero TV special effects!
     if (move.superStart) {
       this.superFreezeTimer = 0.28;
       this.superFreezeHero = f.heroId;
@@ -798,6 +919,52 @@ export class GameEngine {
         life: 0.42,
         maxLife: 0.42,
       });
+      this.vfx.spawnSkillBurst(f.x, f.y, f.z, f.heroId, move.color);
+
+      // TV-Accurate Emperor Hero Five-Element Seal Cards on O / I!
+      if (f.heroId === 'dihuang' && (move.id === 'skill_o' || move.id === 'skill_o_ult' || move.id === 'skill_i')) {
+        this.effects.push({
+          uid: nextUid('fx'),
+          kind: 'five_seal_cards',
+          x: f.x,
+          y: f.y,
+          z: f.z + 3,
+          radius: 90,
+          color: '#ffe866',
+          life: 0.92,
+          maxLife: 0.92,
+          facing: f.facing,
+        });
+      } else if (f.heroId === 'dihu') {
+        this.effects.push({
+          uid: nextUid('fx'),
+          kind: 'earth_crack',
+          x: f.x + f.facing * 52,
+          y: 0,
+          z: f.z,
+          radius: move.id === 'skill_o' || move.id === 'skill_o_ult' ? 175 : 115,
+          color: '#ffb41a',
+          life: 0.65,
+          maxLife: 0.65,
+        });
+      } else if (f.heroId === 'heixi') {
+        this.effects.push({
+          uid: nextUid('fx'),
+          kind: 'water_surge',
+          x: f.x + f.facing * 45,
+          y: 0,
+          z: f.z,
+          radius: move.id === 'skill_o' || move.id === 'skill_o_ult' ? 165 : 115,
+          color: '#29d2ff',
+          life: 0.65,
+          maxLife: 0.65,
+        });
+      } else if (f.heroId === 'xueao') {
+        const count = move.id === 'skill_i' ? 3 : 2;
+        for (let b = 0; b < count; b++) {
+          this.vfx.spawnLightningColumn(f.x + f.facing * (70 + b * 62), f.z, '#b8f2ff');
+        }
+      }
     }
 
     if (move.timeStopDuration) {
@@ -1082,7 +1249,30 @@ export class GameEngine {
       return;
     }
 
-    if (enemy.hp <= 0 && enemy.state !== 'dead') {
+    if (enemy.hp <= 0 && enemy.state !== 'dead' && enemy.state !== 'sealed') {
+      if (enemy.isBoss && !this.finisher?.active) {
+        // Trigger full-screen TV Tokusatsu KO Finisher animation on Boss kill!
+        enemy.hp = 0;
+        enemy.state = 'dying_seal';
+        this.audio.playSealComplete();
+        this.finisher = createFinisherState({
+          heroId: attacker.heroId,
+          skillName: attacker.activeMove?.name ?? HEROES[attacker.heroId].moves.skill_o.name,
+          targetName: enemy.name,
+          targetX: enemy.x,
+          targetY: enemy.y,
+          targetZ: enemy.z,
+          heroX: attacker.x,
+          heroZ: attacker.z,
+          facing: attacker.facing,
+          isSeal: false,
+          isUltimate: attacker.transformed,
+          onDoneKind: 'boss_kill',
+          targetUid: enemy.uid,
+          killerSlot: attacker.slot,
+        });
+        return;
+      }
       this.killEnemy(enemy, attacker, false);
     }
   }
@@ -1153,20 +1343,27 @@ export class GameEngine {
       this.shakeMagnitude = 10;
       this.shakeTimer = 0.32;
       const boss = this.enemies.find((e) => e.uid === seal.targetUid);
+      const killer = this.fighters.find((f) => f.state !== 'dead') ?? this.fighters[0];
       if (boss) {
-        this.effects.push({
-          uid: nextUid('fx'),
-          kind: 'seal_card',
-          x: boss.x,
-          y: 58,
-          z: boss.z,
-          radius: 82,
-          color: '#ffe966',
-          secondaryColor: '#2de4ff',
-          life: 1.35,
-          maxLife: 1.35,
-          text: `光影封印成功！+${SEAL_BONUS_SCORE}`,
+        // Launch full-screen TV Tokusatsu Sealing Finisher Cutscene!
+        this.sealing = null;
+        this.finisher = createFinisherState({
+          heroId: killer.heroId,
+          skillName: HEROES[killer.heroId].moves.skill_o.name,
+          targetName: boss.name,
+          targetX: boss.x,
+          targetY: boss.y,
+          targetZ: boss.z,
+          heroX: killer.x,
+          heroZ: killer.z,
+          facing: killer.facing,
+          isSeal: true,
+          isUltimate: killer.transformed,
+          onDoneKind: 'boss_seal',
+          targetUid: boss.uid,
+          killerSlot: killer.slot,
         });
+        return;
       }
     }
 
@@ -1235,12 +1432,20 @@ export class GameEngine {
           });
         }
         if (scaleCount > 1 && !wave.isBossWave) {
-          this.pendingSpawns.push({
-            archetype: wave.spawns[0].archetype,
-            x: Math.min(this.stage.width - 40, wave.lockX + 560),
-            z: 372,
-            delay: 0.85,
-          });
+          this.pendingSpawns.push(
+            {
+              archetype: wave.spawns[0].archetype,
+              x: Math.min(this.stage.width - 40, wave.lockX + 560),
+              z: 372,
+              delay: 0.85,
+            },
+            {
+              archetype: wave.spawns[1]?.archetype ?? wave.spawns[0].archetype,
+              x: Math.max(wave.lockX + 24, wave.lockX - 30),
+              z: 344,
+              delay: 1.9,
+            }
+          );
         }
       }
     }
@@ -1726,6 +1931,7 @@ export class GameEngine {
       showGoArrow: this.mode !== 'pk' && !this.waveLocked && !this.stageCleared && this.waveIndex > 0,
       timeStopActive: this.timeStopTimer > 0,
       timeStopOwner: this.timeStopOwner,
+      finisherActive: Boolean(this.finisher?.active),
       fighters: this.fighters.map((f) => {
         const p = HEROES[f.heroId];
         return {

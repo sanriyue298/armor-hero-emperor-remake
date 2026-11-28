@@ -15,6 +15,14 @@ export interface HitResolutionContext {
   onParryAudio: () => void;
   onShake: (amount: number) => void;
   onHitstop: (sec: number) => void;
+  onHitVfx?: (
+    x: number,
+    y: number,
+    z: number,
+    color: string,
+    heavy: boolean,
+    heroId?: FighterEntity['heroId']
+  ) => void;
   pkDamageScale?: number;
 }
 
@@ -231,10 +239,13 @@ export function applyFighterHitToEnemy(
   ctx.onHitAudio(heavy);
   ctx.onShake(heavy ? 6.5 : 2.8);
   ctx.onHitstop(heavy ? 0.048 : 0.022);
+  ctx.onHitVfx?.(enemy.x, enemy.y + 42, enemy.z + 2, move.color, heavy, attacker.heroId);
 
+  const isCoolHero =
+    attacker.heroId === 'fengying' || attacker.heroId === 'heixi' || attacker.heroId === 'xueao';
   const fxKind: VisualEffect['kind'] = heavy
     ? 'explosion'
-    : attacker.heroId === 'fengying'
+    : isCoolHero
       ? 'blue_fire'
       : 'impact';
 
@@ -406,12 +417,15 @@ export function applyHitToFighter(
     ctx.onHitstop(finalDmg >= 65 ? 0.042 : 0.02);
   }
 
+  const isCoolAttacker =
+    attacker?.heroId === 'fengying' || attacker?.heroId === 'heixi' || attacker?.heroId === 'xueao';
   const fxKind: VisualEffect['kind'] =
     finalDmg >= 65
       ? 'explosion'
-      : attacker?.heroId === 'fengying'
+      : isCoolAttacker
         ? 'blue_fire'
         : 'impact';
+  ctx.onHitVfx?.(target.x, target.y + 42, target.z + 2, color, finalDmg >= 65, attacker?.heroId);
 
   ctx.effects.push({
     uid: nextUid('fx'),

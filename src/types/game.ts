@@ -1,6 +1,6 @@
 export type GameMode = 'campaign' | 'coop' | 'pk';
-export type PlayableHeroId = 'yanlong' | 'fengying' | 'dihuang';
-export type RosterSlotId = PlayableHeroId | 'dihu' | 'heixi' | 'xueao';
+export type PlayableHeroId = 'yanlong' | 'fengying' | 'dihu' | 'heixi' | 'xueao' | 'dihuang';
+export type RosterSlotId = PlayableHeroId;
 export type P2KeyScheme = 'numpad' | 'compact';
 
 export type ScreenState =
@@ -45,13 +45,28 @@ export type MoveKind =
   | 'air_p'
   | 'air_k'
   | 'dash'
-  | 'cmd_down'    // S + J (烈焰镖 / 光盾冲击)
-  | 'cmd_spin'    // SD + J (风鹰轮)
-  | 'cmd_k'       // S + K / W + K (浮空腿 / 极光升龙斩)
+  | 'cmd_down'    // S + J
+  | 'cmd_spin'    // SD + J
+  | 'cmd_k'       // S + K / W + K
   | 'skill_u'     // U (1格必杀 + SuperStart)
   | 'skill_i'     // I (2格必杀 + SuperStart)
   | 'skill_o'     // O (3格终极必杀 + SuperStart)
-  | 'skill_o_ult'; // 终极帝皇形态 O
+  | 'skill_o_ult'; // 觉醒终极 O
+
+export type ProjectileKind =
+  | 'fire_shuriken'
+  | 'fire_arrow'
+  | 'wind_arrow'
+  | 'wind_blade'
+  | 'earth_pillar'
+  | 'water_lance'
+  | 'water_tornado'
+  | 'thunder_chain'
+  | 'thunder_axe_wave'
+  | 'light_wave'
+  | 'golden_dragon'
+  | 'slash_wave'
+  | 'enemy_orb';
 
 export interface MoveSpec {
   id: MoveKind;
@@ -77,7 +92,7 @@ export interface MoveSpec {
   invulnerable?: boolean;
   superStart?: boolean;
   projectile?: {
-    kind: 'fire_shuriken' | 'fire_arrow' | 'wind_arrow' | 'wind_blade' | 'light_wave' | 'golden_dragon' | 'slash_wave';
+    kind: Exclude<ProjectileKind, 'enemy_orb'>;
     count: number;
     speed: number;
     width: number;
@@ -109,6 +124,7 @@ export interface HeroProfile {
   elementCode: string;
   tagline: string;
   henshinLine: string;
+  finisherTitle: string;
   portraitUrl: string;
   maxHp: number;
   maxGuard: number;
@@ -124,7 +140,7 @@ export interface HeroProfile {
 }
 
 export interface LockedRosterSlot {
-  id: Exclude<RosterSlotId, PlayableHeroId>;
+  id: string;
   name: string;
   element: string;
   tagline: string;
@@ -260,7 +276,7 @@ export interface Projectile {
   uid: string;
   ownerTeam: 1 | 2;
   ownerSlot: 1 | 2 | 0;
-  kind: 'fire_shuriken' | 'fire_arrow' | 'wind_arrow' | 'wind_blade' | 'light_wave' | 'golden_dragon' | 'slash_wave' | 'enemy_orb';
+  kind: ProjectileKind;
   x: number;
   y: number;
   z: number;
@@ -285,7 +301,24 @@ export interface Projectile {
 
 export interface VisualEffect {
   uid: string;
-  kind: 'slash' | 'impact' | 'explosion' | 'ring' | 'henshin_beam' | 'taiji_timestop' | 'dragon_aura' | 'seal_card' | 'parry_spark' | 'level_up' | 'super_ring' | 'blue_fire';
+  kind:
+    | 'slash'
+    | 'impact'
+    | 'explosion'
+    | 'ring'
+    | 'henshin_beam'
+    | 'emperor_henshin'
+    | 'taiji_timestop'
+    | 'five_seal_cards'
+    | 'dragon_aura'
+    | 'earth_crack'
+    | 'water_surge'
+    | 'thunder_bolt'
+    | 'seal_card'
+    | 'parry_spark'
+    | 'level_up'
+    | 'super_ring'
+    | 'blue_fire';
   x: number;
   y: number;
   z: number;
@@ -381,6 +414,32 @@ export interface SealingState {
   cutsceneTimer: number;
 }
 
+/** Full-screen TV Tokusatsu KO / Sealing Finisher Cutscene */
+export interface FinisherState {
+  active: boolean;
+  heroId: PlayableHeroId;
+  heroName: string;
+  skillName: string;
+  finisherTagline: string;
+  targetName: string;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  heroX: number;
+  heroZ: number;
+  facing: 1 | -1;
+  color: string;
+  secondaryColor: string;
+  isSeal: boolean;
+  isUltimate: boolean;
+  elapsed: number;
+  duration: number;
+  onDoneKind: 'boss_kill' | 'boss_seal' | 'pk_ko';
+  targetUid?: string;
+  killerSlot: 1 | 2;
+  pkWinnerSlot?: 1 | 2;
+}
+
 export interface PkMatchState {
   round: number;
   maxRounds: number;
@@ -443,6 +502,7 @@ export interface HudSnapshot {
   showGoArrow: boolean;
   timeStopActive: boolean;
   timeStopOwner: 1 | 2 | 0;
+  finisherActive: boolean;
   fighters: Array<{
     slot: 1 | 2;
     heroId: PlayableHeroId;

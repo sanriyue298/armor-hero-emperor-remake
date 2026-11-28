@@ -1,4 +1,4 @@
-import { HEROES, LOCKED_ROSTER_SLOTS } from '../data/heroes';
+import { HEROES, PLAYABLE_HERO_ORDER } from '../data/heroes';
 import { PK_ARENAS, STAGES } from '../data/stages';
 import type {
   GameMode,
@@ -33,23 +33,35 @@ export interface ScreenCallbacks {
 const ORIG_EMBLEMS: Record<PlayableHeroId, string> = {
   yanlong: './orig/ui/emblem_1318.png',
   fengying: './orig/ui/emblem_1310.png',
+  dihu: './orig/ui/emblem_1326.png',
+  heixi: './orig/ui/emblem_1334.png',
+  xueao: './orig/ui/emblem_1342.png',
   dihuang: './orig/ui/emblem_1350.png',
 };
 
 const ORIG_NAMEPLATES: Partial<Record<PlayableHeroId, string>> = {
   yanlong: './orig/ui/name_1322.png',
   fengying: './orig/ui/name_1314.png',
+  dihu: './orig/ui/name_1330.png',
+  heixi: './orig/ui/name_1338.png',
+  xueao: './orig/ui/name_1346.png',
 };
 
 const ORIG_STANDS: Record<PlayableHeroId, string> = {
   yanlong: './orig/ui/stand_yanlong.webp',
   fengying: './orig/ui/stand_fengying.webp',
+  dihu: './orig/ui/stand_dihu.webp',
+  heixi: './orig/ui/stand_heixi.webp',
+  xueao: './orig/ui/stand_xueao.webp',
   dihuang: './orig/ui/stand_dihuang.webp',
 };
 
 const ORIG_CARDS: Record<PlayableHeroId, string> = {
   yanlong: './orig/ui/card_yanlong.png',
   fengying: './orig/ui/card_slot2.png',
+  dihu: './orig/ui/card_dihu.png',
+  heixi: './orig/ui/card_heixi.png',
+  xueao: './orig/ui/card_xueao.png',
   dihuang: './orig/ui/card_dihuang.png',
 };
 
@@ -228,8 +240,8 @@ export class ScreenManager {
     const hero = HEROES[this.previewHero];
     const npUrl = ORIG_NAMEPLATES[this.previewHero];
 
-    // Exact original 6-card order: 炎龙侠, 风鹰侠, 地虎侠(灰), 黑犀侠(灰), 雪獒侠(灰), 帝皇侠(解锁亮金!)
-    const lockedByOrder = LOCKED_ROSTER_SLOTS; // dihu, heixi, xueao
+    // All 6 Armor Heroes unlocked in exact original ERP order!
+    const NEW_IDS = new Set<PlayableHeroId>(['dihu', 'heixi', 'xueao', 'dihuang']);
     const renderUnlockedCard = (id: PlayableHeroId): string => {
       const h = HEROES[id];
       const isP1 = this.selectMode !== 'campaign' && this.p1Hero === id && this.selectingSlot === 2;
@@ -237,18 +249,9 @@ export class ScreenManager {
       return `
         <button class="erp-orig-card unlocked ${isPreview ? 'active' : ''} ${id === 'dihuang' ? 'emperor' : ''}" data-select-hero="${id}" data-hover-hero="${id}">
           <img src="${ORIG_CARDS[id]}" alt="${h.name}" />
-          ${id === 'dihuang' ? '<span class="erp-new-dot">NEW</span>' : ''}
+          ${NEW_IDS.has(id) ? '<span class="erp-new-dot">NEW</span>' : ''}
           ${isP1 ? '<span class="erp-p1-mark">1P</span>' : ''}
         </button>
-      `;
-    };
-
-    const renderLockedCard = (idx: number): string => {
-      const slot = lockedByOrder[idx];
-      return `
-        <div class="erp-orig-card locked" title="${slot.tagline}">
-          <img src="./orig/ui/card_slot${idx + 3}.png" alt="${slot.name}" />
-        </div>
       `;
     };
 
@@ -271,12 +274,15 @@ export class ScreenManager {
               ${PK_ARENAS.map((a, i) => `<button class="erp-st-dot ${this.pkArena === a.theme ? 'on' : ''}" data-pk-arena="${a.theme}" title="${a.name}">场${i + 1}</button>`).join('')}
             </div>`;
 
-    const origMoveLines =
-      this.previewHero === 'yanlong'
-        ? ['拳/腿5连：j / k键', '跳跃/闪避：空格 / l键', '烈焰镖：s+j', '封魔斩：u键', '烈焰弓：i键', '火焰拳：o键']
-        : this.previewHero === 'fengying'
-          ? ['拳/腿5连：j / k键', '二段跳/闪避：空格 / l键', '风鹰轮：sd+j', '风鹰剑：u键', '风鹰弩：i键', '穿风刺：o键']
-          : ['极光剑盾：j / k / l弹反', '光盾冲击：s+j', '禅定印(时停)：u键', '乾坤极光：i键', '五圣必杀：o键', '终极帝皇：h键'];
+    const origMoveMap: Record<PlayableHeroId, string[]> = {
+      yanlong: ['拳/腿5连：j / k键', '跳跃/闪避：空格 / l键', '烈焰镖：s+j', '封魔斩：u键', '烈焰弓：i键', '火焰拳：o键'],
+      fengying: ['拳/腿5连：j / k键', '二段跳/闪避：空格 / l键', '风鹰轮：sd+j', '风鹰剑：u键', '风鹰弩：i键', '穿风刺：o键'],
+      dihu: ['裂地爪/腿：j / k键', '高弹二段跳：空格', '裂地爪突刺：s+j', '地裂岩柱：u键', '崩山连斩：i键', '裂地劈：o键'],
+      heixi: ['流星枪/腿：j / k键', '水甲厚盾：长按 l键', '水甲盾冲撞：s+j', '狂瀑顶：u键', '怒涛连刺：i键', '狂瀑扎：o键'],
+      xueao: ['震雷斧/腿：j / k键', '雷链甩击：s+j', '升空雷斧：s+k', '雷网横扫：u键', '天降落雷：i键', '震雷削：o键'],
+      dihuang: ['极光剑盾：j / k / l弹反', '光盾冲击：s+j', '禅定印(时停)：u键', '乾坤极光：i键', '五圣必杀：o键', '终极帝皇：h键'],
+    };
+    const origMoveLines = origMoveMap[this.previewHero];
 
     this.root.innerHTML = `
       <div class="screen erp-orig-screen">
@@ -299,7 +305,7 @@ export class ScreenManager {
                     }
                   </div>
                   <div class="erp-raw-moves">
-                    <div class="erp-raw-tagline">${hero.element}-${hero.id === 'yanlong' ? '烈火炙热无限力量' : hero.id === 'fengying' ? '巨木羽翼曲伸迅敏力量' : '五行合一终极太阳力量'}</div>
+                    <div class="erp-raw-tagline">${hero.tagline}</div>
                     <div class="erp-raw-head">操作方法:</div>
                     ${origMoveLines.map((l) => `<div>${l}</div>`).join('')}
                   </div>
@@ -339,12 +345,7 @@ export class ScreenManager {
             <span>返回开始界面</span>
           </button>
           <div class="erp-six-strip">
-            ${renderUnlockedCard('yanlong')}
-            ${renderUnlockedCard('fengying')}
-            ${renderLockedCard(0)}
-            ${renderLockedCard(1)}
-            ${renderLockedCard(2)}
-            ${renderUnlockedCard('dihuang')}
+            ${PLAYABLE_HERO_ORDER.map((id) => renderUnlockedCard(id)).join('')}
           </div>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
   updateP2Scheme,
 } from './engine/save';
 import { CharacterRenderer } from './game/CharacterRenderer';
+import { renderFinisherOverlay } from './game/FinisherSystem';
 import { GameEngine } from './game/GameEngine';
 import { StageRenderer } from './game/StageRenderer';
 import { HudOverlay } from './ui/HudOverlay';
@@ -226,6 +227,9 @@ function renderScene(): void {
 
   stageRenderer.renderBackground(ctx, engine);
 
+  // Render high-speed hero afterimages behind characters
+  engine.vfx.renderAfterimages(ctx, atlas, engine.cameraX);
+
   // Depth-sorted entities (2.5D painter's algorithm by Z)
   type DrawItem = { z: number; draw: () => void };
   const drawList: DrawItem[] = [];
@@ -261,10 +265,16 @@ function renderScene(): void {
   }
   stageRenderer.renderForeground(ctx, engine);
   for (const fx of engine.effects) {
-    charRenderer.renderEffect(ctx, fx, engine.cameraX);
+    charRenderer.renderEffect(ctx, fx, engine.cameraX, engine.elapsedTime);
   }
+  engine.vfx.renderParticlesAndBolts(ctx, engine.cameraX);
   for (const ft of engine.texts) {
     charRenderer.renderFloatingText(ctx, ft, engine.cameraX);
+  }
+
+  // Full-Screen TV Tokusatsu KO / Sealing Finisher Cutscene Overlay!
+  if (engine.finisher?.active) {
+    renderFinisherOverlay(ctx, engine.finisher, engine.cameraX);
   }
 
   ctx.restore();

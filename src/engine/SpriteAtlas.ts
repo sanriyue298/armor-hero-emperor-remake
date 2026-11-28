@@ -227,6 +227,9 @@ export class SpriteAtlas {
       phase1Urls.add(`./orig/ui/hud_head_${h}.png`);
       if (h === 'yanlong') phase1Urls.add('./orig/ui/name_1322.png');
       if (h === 'fengying') phase1Urls.add('./orig/ui/name_1314.png');
+      if (h === 'dihu') phase1Urls.add('./orig/ui/name_1330.png');
+      if (h === 'heixi') phase1Urls.add('./orig/ui/name_1338.png');
+      if (h === 'xueao') phase1Urls.add('./orig/ui/name_1346.png');
 
       const hMap = this.manifest.heroes[h];
       if (hMap) {

@@ -1,6 +1,7 @@
 import type { SpriteAtlas } from '../engine/SpriteAtlas';
 import type { GameEngine } from './GameEngine';
 import type { BreakableCrate, PickupItem } from '../types/game';
+import { drawBaguaTaiji } from './VfxSystem';
 
 /** Native 236.swf logical stage resolution */
 export const STAGE_W = 660;
@@ -67,23 +68,12 @@ export class StageRenderer {
       }
     }
 
-    // Emperor Hero Time-Stop golden aura tint + rotating Taiji ring
+    // TV-Accurate Emperor Hero Time-Stop: Sacred Golden Bagua Taiji Matrix!
     if (engine.timeStopTimer > 0) {
-      const pulse = 0.2 + Math.sin(t * 7) * 0.05;
-      ctx.fillStyle = `rgba(255, 224, 92, ${pulse})`;
+      const pulse = 0.24 + Math.sin(t * 6) * 0.05;
+      ctx.fillStyle = `rgba(255, 212, 68, ${pulse})`;
       ctx.fillRect(-20, -20, STAGE_W + 40, STAGE_H + 40);
-      ctx.save();
-      ctx.translate(STAGE_W / 2, STAGE_H / 2);
-      ctx.rotate(t * 1.1);
-      ctx.strokeStyle = 'rgba(255, 240, 140, 0.65)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 165 + Math.sin(t * 4) * 8, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 0, 128, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      drawBaguaTaiji(ctx, STAGE_W / 2, STAGE_H / 2 - 12, 168 + Math.sin(t * 4) * 6, t * 1.15, 0.78);
     }
     ctx.restore();
   }

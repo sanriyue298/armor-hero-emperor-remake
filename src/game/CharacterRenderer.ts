@@ -7,6 +7,14 @@ import type {
   Projectile,
   VisualEffect,
 } from '../types/game';
+import {
+  drawArticulatedGoldenDragon,
+  drawBaguaTaiji,
+  drawEmperorHenshin,
+  drawFiveElementCards,
+  drawLightningBolt,
+  FIVE_ELEMENTS,
+} from './VfxSystem';
 
 /** Native 1:1 660x460 Flash sprite scale — exact original 236.swf proportion! */
 const HERO_SCALE = 1.0;
@@ -19,7 +27,7 @@ export class CharacterRenderer {
     this.atlas = atlas;
   }
 
-  private resolveHeroAnim(f: FighterEntity): { key: string; time: number; loop: boolean } {
+  public resolveHeroAnim(f: FighterEntity): { key: string; time: number; loop: boolean } {
     if (f.state === 'dead') return { key: 'die', time: f.animTime, loop: false };
     if (f.state === 'knockdown') return { key: 'down', time: 0.4, loop: false };
     if (f.state === 'wakeup') return { key: 'getup', time: Math.max(0, 0.2 - f.stateTimer), loop: false };
@@ -47,7 +55,7 @@ export class CharacterRenderer {
         air_k: 'air_k',
         dash: 'dash_atk',
         cmd_down: 'cmd_down',
-        cmd_spin: f.heroId === 'fengying' ? 'cmd_spin' : 'cmd_down',
+        cmd_spin: f.heroId === 'fengying' || f.heroId === 'dihu' ? 'cmd_spin' : 'cmd_down',
         cmd_k: 'cmd_k',
         skill_u: 'skill_u',
         skill_i: 'skill_i',
@@ -67,22 +75,32 @@ export class CharacterRenderer {
 
     ctx.save();
 
-    // Clean original Flash elliptical ground shadow (NO colored rings!)
+    // Clean original Flash elliptical ground shadow
     const shadowScale = Math.max(0.42, 1 - f.y / 280);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
     ctx.beginPath();
     ctx.ellipse(sx, groundY + 2, 26 * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ultimate Emperor / Awakened golden aura behind sprite
+    // Ultimate Emperor / Awakened radiant aura + floor Bagua ring!
     if (f.transformed) {
-      const aura = ctx.createRadialGradient(sx, sy - 58, 10, sx, sy - 58, 72);
-      aura.addColorStop(0, f.heroId === 'dihuang' ? 'rgba(255, 228, 92, 0.62)' : `${profile.palette.glow}77`);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (f.heroId === 'dihuang') {
+        ctx.save();
+        ctx.translate(sx, groundY + 2);
+        ctx.scale(1, 0.32);
+        drawBaguaTaiji(ctx, 0, 0, 58 + Math.sin(t * 8) * 4, t * 1.8, 0.72);
+        ctx.restore();
+      }
+      const aura = ctx.createRadialGradient(sx, sy - 58, 10, sx, sy - 58, 78);
+      aura.addColorStop(0, f.heroId === 'dihuang' ? 'rgba(255, 236, 118, 0.65)' : `${profile.palette.glow}77`);
       aura.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(sx, sy - 58, 72 + Math.sin(t * 14) * 5, 0, Math.PI * 2);
+      ctx.arc(sx, sy - 58, 78 + Math.sin(t * 14) * 5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
 
     if (f.invulnTimer > 0 && f.state !== 'henshin' && Math.floor(t * 22) % 2 === 0) {
@@ -97,7 +115,6 @@ export class CharacterRenderer {
 
     if (resolved) {
       const { img, frame } = resolved;
-      // Avoid expensive per-frame Canvas ctx.filter drop-shadow/brightness stalls!
       ctx.drawImage(
         img,
         frame.x,
@@ -131,15 +148,36 @@ export class CharacterRenderer {
       ctx.fillRect(-16, -88, 32, 88);
     }
 
-    // Active Guard / Emperor Aurora Shield Barrier overlay
+    // Active Guard / Emperor Aurora Shield / Heixi Water Shield Barrier overlay
     if (f.state === 'guard') {
-      ctx.strokeStyle = f.heroId === 'dihuang' ? '#ffe866' : '#4df585';
-      ctx.fillStyle = f.heroId === 'dihuang' ? 'rgba(255, 224, 77, 0.30)' : 'rgba(69, 230, 83, 0.22)';
-      ctx.lineWidth = 2.5;
+      const shieldColor =
+        f.heroId === 'dihuang'
+          ? '#ffe866'
+          : f.heroId === 'heixi'
+            ? '#38cfff'
+            : f.heroId === 'xueao'
+              ? '#c4f0ff'
+              : '#4df585';
+      ctx.strokeStyle = shieldColor;
+      ctx.fillStyle =
+        f.heroId === 'dihuang'
+          ? 'rgba(255, 224, 77, 0.34)'
+          : f.heroId === 'heixi'
+            ? 'rgba(30, 180, 255, 0.34)'
+            : 'rgba(69, 230, 83, 0.24)';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.ellipse(24, -52, 12, 38, 0, 0, Math.PI * 2);
+      ctx.ellipse(24, -52, 14, 42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      if (f.heroId === 'dihuang') {
+        // Golden Aurora Shield central solar crest
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(24, -52, 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
@@ -204,7 +242,7 @@ export class CharacterRenderer {
       if (e.flashTimer > 0 || frozen) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = e.flashTimer > 0 ? 0.55 : 0.25;
+        ctx.globalAlpha = e.flashTimer > 0 ? 0.55 : 0.28;
         ctx.drawImage(
           img,
           frame.x,
@@ -225,7 +263,23 @@ export class CharacterRenderer {
 
     ctx.restore();
 
-    // Heavy/charge telegraph exclamation mark only (NO boxy mini HP bars above minions!)
+    // TV Emperor 禅定印 Stasis Chains wrapped around frozen enemies!
+    if (frozen && e.state !== 'dead' && e.state !== 'sealed') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(255, 232, 110, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 44 * e.scale, 26 * e.scale, 10 * e.scale, 0.35 + Math.sin(t * 3) * 0.08, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(72, 240, 255, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 44 * e.scale, 26 * e.scale, 10 * e.scale, -0.35 - Math.sin(t * 3) * 0.08, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Heavy/charge telegraph exclamation mark
     if (e.state === 'windup' && (e.attackKind === 'heavy' || e.attackKind === 'charge')) {
       ctx.fillStyle = '#ffdf40';
       ctx.font = 'bold 20px sans-serif';
@@ -237,13 +291,19 @@ export class CharacterRenderer {
   renderProjectile(ctx: CanvasRenderingContext2D, p: Projectile, camX: number, t: number): void {
     const sx = p.x - camX;
     const sy = p.z - p.y;
-    const dir = p.vx >= 0 ? 1 : -1;
+    const dir: 1 | -1 = p.vx >= 0 ? 1 : -1;
+
+    // TV-Accurate Emperor Hero Articulated 5-Clawed Golden Dragon!
+    if (p.kind === 'golden_dragon') {
+      drawArticulatedGoldenDragon(ctx, sx, sy, dir, t, 1.08);
+      return;
+    }
 
     ctx.save();
     ctx.translate(sx, sy);
     ctx.scale(dir, 1);
 
-    // Authentic SWF projectile sprite strips at 1:1 scale
+    // Authentic SWF projectile sprite strips for Yanlong & Fengying
     const origKey =
       p.kind === 'slash_wave'
         ? 'yl_wave'
@@ -269,72 +329,134 @@ export class CharacterRenderer {
       return;
     }
 
-    ctx.shadowColor = p.color;
-    ctx.shadowBlur = 12;
+    ctx.globalCompositeOperation = 'lighter';
 
     if (p.kind === 'fire_shuriken') {
-      // Spinning 3-blade Yanlong 烈焰镖 boomerang!
-      ctx.rotate(t * 22);
+      ctx.rotate(t * 24);
       for (let i = 0; i < 3; i++) {
         ctx.rotate((Math.PI * 2) / 3);
         ctx.fillStyle = '#ff6a1a';
         ctx.beginPath();
         ctx.moveTo(0, -4);
-        ctx.quadraticCurveTo(14, -10, 22, 0);
-        ctx.quadraticCurveTo(12, 6, 0, 4);
+        ctx.quadraticCurveTo(15, -11, 24, 0);
+        ctx.quadraticCurveTo(13, 6, 0, 4);
         ctx.closePath();
         ctx.fill();
       }
-      ctx.fillStyle = '#fff3b0';
+      ctx.fillStyle = '#fff5b8';
       ctx.beginPath();
-      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
       ctx.fill();
-    } else if (p.kind === 'golden_dragon') {
-      // Emperor Hero 五爪光之金龙!
-      const grad = ctx.createLinearGradient(-85, 0, 85, 0);
-      grad.addColorStop(0, 'rgba(255, 200, 30, 0)');
-      grad.addColorStop(0.45, '#ffd433');
-      grad.addColorStop(1, '#fff9c4');
-      ctx.fillStyle = grad;
+    } else if (p.kind === 'earth_pillar') {
+      // Dihu 地虎侠: Jagged erupting golden-amber rock spike wave!
+      const h = 58 + Math.sin(t * 25) * 8;
+      const g = ctx.createLinearGradient(0, 26, 0, -h);
+      g.addColorStop(0, '#c46800');
+      g.addColorStop(0.55, '#ffb824');
+      g.addColorStop(1, '#fff5b0');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(-85, -22 + Math.sin(t * 22) * 6);
-      ctx.quadraticCurveTo(0, -48, 85, 0);
-      ctx.quadraticCurveTo(0, 48, -85, 22 + Math.sin(t * 22) * 6);
+      ctx.moveTo(-22, 26);
+      ctx.lineTo(-10, -h * 0.72);
+      ctx.lineTo(4, -h);
+      ctx.lineTo(18, -h * 0.55);
+      ctx.lineTo(24, 26);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#fff3a1';
-      ctx.beginPath();
-      ctx.arc(58, 0, 22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#26f0ff';
-      ctx.fillRect(62, -8, 10, 5);
-    } else if (p.kind === 'light_wave') {
-      ctx.strokeStyle = '#ffd94a';
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.arc(-14, 0, 34, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
       ctx.stroke();
+    } else if (p.kind === 'water_lance') {
+      // Heixi 黑犀侠: High-pressure piercing azure hydro spear!
+      const g = ctx.createLinearGradient(-46, 0, 38, 0);
+      g.addColorStop(0, 'rgba(0, 120, 255, 0)');
+      g.addColorStop(0.5, '#1eb8ff');
+      g.addColorStop(1, '#e8fbff');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-46, -8);
+      ctx.lineTo(18, -11);
+      ctx.lineTo(42, 0);
+      ctx.lineTo(18, 11);
+      ctx.lineTo(-46, 8);
+      ctx.closePath();
+      ctx.fill();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(-11, 0, 32, -Math.PI * 0.36, Math.PI * 0.36);
+      ctx.moveTo(-20, 0);
+      ctx.lineTo(36, 0);
+      ctx.stroke();
+    } else if (p.kind === 'water_tornado') {
+      // Heixi 黑犀侠 O 必杀: Giant swirling deep-ocean Water Tornado (狂瀑扎)!
+      for (let r = 0; r < 6; r++) {
+        const yOff = 48 - r * 20;
+        const rx = 20 + r * 9 + Math.sin(t * 20 + r) * 5;
+        ctx.strokeStyle = r % 2 === 0 ? '#38d2ff' : '#d6f7ff';
+        ctx.lineWidth = 5 - r * 0.4;
+        ctx.beginPath();
+        ctx.ellipse(Math.sin(t * 18 + r) * 6, yOff, rx, 9, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      const core = ctx.createLinearGradient(0, 56, 0, -68);
+      core.addColorStop(0, 'rgba(0, 130, 255, 0.72)');
+      core.addColorStop(0.5, 'rgba(56, 210, 255, 0.55)');
+      core.addColorStop(1, 'rgba(235, 252, 255, 0.85)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.moveTo(-16, 54);
+      ctx.lineTo(-52, -62);
+      ctx.lineTo(52, -62);
+      ctx.lineTo(16, 54);
+      ctx.closePath();
+      ctx.fill();
+    } else if (p.kind === 'thunder_chain') {
+      // Xueao 雪獒侠: Crackling high-voltage silver lightning bolt projectile!
+      drawLightningBolt(ctx, -38, 0, 36, 0, '#9ce6ff', 1, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(28, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'thunder_axe_wave') {
+      // Xueao 雪獒侠 O 必杀: Giant silver-blue Lightning Axe Crescent Wave (震雷削)!
+      ctx.strokeStyle = '#7cd8ff';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.arc(-22, 0, 56, -Math.PI * 0.46, Math.PI * 0.46);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(-18, 0, 54, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+      drawLightningBolt(ctx, 18, -48, 22, 48, '#b8f0ff', 0.95, 3);
+    } else if (p.kind === 'light_wave') {
+      ctx.strokeStyle = '#ffd94a';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(-14, 0, 38, -Math.PI * 0.44, Math.PI * 0.44);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(-10, 0, 36, -Math.PI * 0.38, Math.PI * 0.38);
       ctx.stroke();
     } else if (p.kind === 'fire_arrow' || p.kind === 'wind_arrow') {
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.moveTo(-24, -4);
-      ctx.lineTo(18, -4);
-      ctx.lineTo(28, 0);
-      ctx.lineTo(18, 4);
-      ctx.lineTo(-24, 4);
+      ctx.moveTo(-28, -5);
+      ctx.lineTo(20, -5);
+      ctx.lineTo(32, 0);
+      ctx.lineTo(20, 5);
+      ctx.lineTo(-28, 5);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-12, -1.5, 28, 3);
+      ctx.fillRect(-14, -2, 32, 4);
     } else {
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
@@ -344,7 +466,7 @@ export class CharacterRenderer {
     ctx.restore();
   }
 
-  renderEffect(ctx: CanvasRenderingContext2D, fx: VisualEffect, camX: number): void {
+  renderEffect(ctx: CanvasRenderingContext2D, fx: VisualEffect, camX: number, t = 0): void {
     const progress = 1 - fx.life / fx.maxLife;
     const alpha = Math.max(0, fx.life / fx.maxLife);
     const sx = fx.x - camX;
@@ -353,7 +475,30 @@ export class CharacterRenderer {
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // Original KOF-vs-DNF SuperStart burst ring (`eff_super1` + `eff_super_ci`)!
+    // TV Emperor Five-Element Henshin Beam Pillars!
+    if (fx.kind === 'emperor_henshin') {
+      drawEmperorHenshin(ctx, sx, sy, progress, t);
+      if (fx.text) {
+        ctx.font = '900 18px "KaiTi", "STKaiti", "Microsoft YaHei", serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff5a8';
+        ctx.strokeStyle = '#1a0a00';
+        ctx.lineWidth = 3;
+        ctx.strokeText(fx.text, sx, sy - 114 - progress * 18);
+        ctx.fillText(fx.text, sx, sy - 114 - progress * 18);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // TV Emperor Five-Element Floating Seal Cards (五行必杀帖!)
+    if (fx.kind === 'five_seal_cards') {
+      drawFiveElementCards(ctx, sx, sy, fx.facing ?? 1, progress, t);
+      ctx.restore();
+      return;
+    }
+
+    // Original KOF-vs-DNF SuperStart burst ring (`eff_super1` + `eff_super_ci`)
     if (fx.kind === 'super_ring') {
       const ring = this.atlas.getEffectFrame('super1', progress * 0.42, false);
       const ci = this.atlas.getEffectFrame('super_ci', progress * 0.42, false);
@@ -372,13 +517,13 @@ export class CharacterRenderer {
       }
     }
 
-    // Authentic SWF explosion / red fire / blue wind-fire hit sprites!
+    // Authentic SWF explosion / red fire / blue wind-fire hit sprites
     if (fx.kind === 'explosion' || fx.kind === 'impact' || fx.kind === 'blue_fire') {
       const key = fx.kind === 'explosion' ? 'boom1' : fx.kind === 'blue_fire' ? 'fire1_blue' : 'fire1';
       const resolved = this.atlas.getEffectFrame(key, progress * 0.35, false);
       if (resolved) {
         const { img, frame } = resolved;
-        const sc = fx.kind === 'explosion' ? 0.85 : 0.65;
+        const sc = fx.kind === 'explosion' ? 0.88 : 0.68;
         ctx.drawImage(
           img,
           frame.x,
@@ -407,36 +552,48 @@ export class CharacterRenderer {
         ctx.font = 'bold 16px "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = fx.color;
-        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        ctx.strokeText(fx.text, sx, sy - 108 - progress * 18);
         ctx.fillText(fx.text, sx, sy - 108 - progress * 18);
       }
     } else if (fx.kind === 'taiji_timestop') {
-      const r = fx.radius * (0.4 + progress * 0.65);
-      ctx.translate(sx, sy);
-      ctx.rotate(progress * Math.PI * 1.5);
-      ctx.strokeStyle = fx.color;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62);
-        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        ctx.stroke();
-      }
+      const r = fx.radius * (0.45 + progress * 0.55);
+      drawBaguaTaiji(ctx, sx, sy - 24, r, t * 1.6, alpha);
       if (fx.text) {
-        ctx.rotate(-progress * Math.PI * 1.5);
-        ctx.font = 'bold 19px "Microsoft YaHei", sans-serif';
+        ctx.font = '900 20px "KaiTi", "STKaiti", "Microsoft YaHei", serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fff5a8';
-        ctx.fillText(fx.text, 0, -96);
+        ctx.strokeStyle = '#180c00';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(fx.text, sx, sy - 108);
+        ctx.fillText(fx.text, sx, sy - 108);
       }
+    } else if (fx.kind === 'earth_crack') {
+      // Dihu ground fissure + golden rock shockwave
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = '#ffbe24';
+      ctx.lineWidth = 4 * alpha;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const len = fx.radius * (0.4 + progress * 0.75);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(a) * len * 0.5, sy + Math.sin(a) * len * 0.22);
+        ctx.lineTo(sx + Math.cos(a + 0.14) * len, sy + Math.sin(a + 0.14) * len * 0.34);
+        ctx.stroke();
+      }
+    } else if (fx.kind === 'water_surge') {
+      // Heixi azure splash ring
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = '#38d2ff';
+      ctx.lineWidth = 6 * alpha;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, fx.radius * (0.35 + progress * 0.8), fx.radius * 0.32 * (0.35 + progress * 0.8), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.kind === 'thunder_bolt') {
+      ctx.globalCompositeOperation = 'lighter';
+      drawLightningBolt(ctx, sx, sy - 180, sx, sy, fx.color, alpha, 4);
     } else if (fx.kind === 'seal_card') {
       ctx.translate(sx, sy - 16);
       ctx.fillStyle = 'rgba(255, 232, 102, 0.28)';
@@ -453,19 +610,36 @@ export class CharacterRenderer {
         ctx.fillText(fx.text, 0, -60);
       }
     } else if (fx.kind === 'slash') {
+      ctx.globalCompositeOperation = 'lighter';
       ctx.translate(sx, sy);
       ctx.scale(fx.facing ?? 1, 1);
       ctx.strokeStyle = fx.color;
-      ctx.lineWidth = 6 * alpha;
+      ctx.lineWidth = 9 * alpha;
       ctx.beginPath();
-      ctx.arc(0, 0, fx.radius, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.arc(0, 0, fx.radius, -Math.PI * 0.48, Math.PI * 0.48);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3 * alpha;
+      ctx.beginPath();
+      ctx.arc(2, 0, fx.radius * 0.94, -Math.PI * 0.4, Math.PI * 0.4);
       ctx.stroke();
     } else {
+      ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = fx.color;
-      ctx.lineWidth = 4 * alpha;
+      ctx.lineWidth = 5 * alpha;
       ctx.beginPath();
       ctx.arc(sx, sy, fx.radius * (0.35 + progress * 0.8), 0, Math.PI * 2);
       ctx.stroke();
+      // Five-element ring accent for Emperor AOE (乾坤极光!)
+      if (fx.color === '#ffd229' || fx.color === '#ffca18' || fx.color === '#fff066') {
+        FIVE_ELEMENTS.forEach((el, idx) => {
+          ctx.strokeStyle = el.color;
+          ctx.lineWidth = 2 * alpha;
+          ctx.beginPath();
+          ctx.arc(sx, sy, fx.radius * (0.28 + progress * (0.65 + idx * 0.08)), 0, Math.PI * 2);
+          ctx.stroke();
+        });
+      }
     }
 
     ctx.restore();

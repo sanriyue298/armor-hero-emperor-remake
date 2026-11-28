@@ -9,6 +9,9 @@ export interface HudCallbacks {
 const NAMEPLATE_URLS: Partial<Record<PlayableHeroId, string>> = {
   yanlong: './orig/ui/name_1322.png',
   fengying: './orig/ui/name_1314.png',
+  dihu: './orig/ui/name_1330.png',
+  heixi: './orig/ui/name_1338.png',
+  xueao: './orig/ui/name_1346.png',
 };
 
 interface FighterDomRefs {
@@ -209,6 +212,10 @@ export class HudOverlay {
   }
 
   render(snap: HudSnapshot): void {
+    // Hide HUD cleanly during full-screen cinematic KO Finisher cutscene
+    this.root.style.opacity = snap.finisherActive ? '0' : '1';
+    if (snap.finisherActive) return;
+
     const f1 = snap.fighters[0];
     const f2 = snap.fighters[1];
     const sig = `${snap.mode}|${snap.stageNumber}|${f1?.heroId ?? ''}|${f2?.heroId ?? ''}`;
@@ -259,7 +266,11 @@ export class HudOverlay {
       if (snap.mode !== 'pk' && target) {
         this.enemyWrap.style.display = '';
         this.enemyWrap.classList.toggle('sealing', Boolean(snap.boss?.dyingForSeal));
-        if (this.enemyName) this.enemyName.textContent = target.name;
+        if (this.enemyName) {
+          this.enemyName.textContent = snap.boss
+            ? `${target.name}  ${target.hp} / ${target.maxHp}`
+            : target.name;
+        }
         if (this.enemyRage) this.enemyRage.style.display = snap.boss?.phase === 2 ? '' : 'none';
         if (this.enemyFill) this.enemyFill.style.width = `${Math.max(0, (target.hp / target.maxHp) * 100).toFixed(1)}%`;
         if (this.enemyTrail) this.enemyTrail.style.width = `${Math.max(0, (target.displayHp / target.maxHp) * 100).toFixed(1)}%`;
